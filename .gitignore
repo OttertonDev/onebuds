@@ -17,3 +17,6 @@ keystore.properties
 
 # Agent handoff notes (local only, never committed)
 HANDOFF.md
+
+# Local agent tooling state
+.commandcode/

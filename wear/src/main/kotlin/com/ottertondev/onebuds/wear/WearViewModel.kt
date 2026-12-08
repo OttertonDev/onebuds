@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.ottertondev.onebuds.wear.ui.ConnectionIntent
 import com.ottertondev.onebuds.wear.ui.ConnectionModel
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
@@ -20,29 +21,74 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Owns the connection screen state.
+ * Owns the connection screen state and persists remembered devices.
  *
- * This first cut deliberately contains **no Bluetooth work**: it models the six
- * screens and the transitions between them, and reports what it would need from
- * the transport layer. The buds link lands in `:transport` next, at which point
- * [connect] starts calling into it instead of pretending to.
+ * The buds RFCOMM link itself will live in `:transport`; until that module is
+ * implemented, [connect] records the connecting intent after checking local
+ * Bluetooth preconditions and paired-device status.
  */
-class WearViewModel : ViewModel() {
+class WearViewModel(
+    private val store: DeviceStore = InMemoryDeviceStore(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
 
-    private val _model = MutableStateFlow(ConnectionModel())
+    private val _model = MutableStateFlow(loadInitialModel())
     val model: StateFlow<ConnectionModel> = _model.asStateFlow()
 
-    /** Address of the device the user last chose on this watch, if any. */
-    private var rememberedAddress: String? = null
+    private fun loadInitialModel(): ConnectionModel {
+        val saved = store.load()
+        val active = saved.activeAddress?.let { addr ->
+            saved.devices.firstOrNull { it.address == addr }
+        } ?: saved.devices.maxByOrNull { it.lastUsedAtMillis }
+
+        return ConnectionModel(
+            devices = saved.devices,
+            activeDevice = active,
+        )
+    }
+
+    /**
+     * Merges currently bonded Galaxy Buds into the remembered list so first-run
+     * watches pick up already-paired buds (and watches returning from Bluetooth
+     * settings notice newly paired ones) without losing history.
+     */
+    fun syncPairedDevices(bonded: List<DeviceRecord>) {
+        if (bonded.isEmpty()) return
+        _model.update { current ->
+            var merged = current.devices
+            for (record in bonded) {
+                val existing = merged.firstOrNull { it.address == record.address }
+                val updated = if (existing != null) {
+                    existing.copy(
+                        name = record.name,
+                        modelName = existing.modelName ?: record.modelName,
+                    )
+                } else {
+                    record
+                }
+                merged = merged.upsert(updated)
+            }
+
+            val refreshedActive = current.activeDevice?.let { active ->
+                merged.firstOrNull { it.address == active.address } ?: active
+            } ?: merged.maxByOrNull { it.lastUsedAtMillis }
+
+            current.copy(
+                devices = merged,
+                activeDevice = refreshedActive,
+            )
+        }
+        persist()
+    }
 
     fun rememberDevice(record: DeviceRecord) {
-        rememberedAddress = record.address
         _model.update { current ->
             current.copy(
                 devices = current.devices.upsert(record),
                 activeDevice = record,
             )
         }
+        persist()
     }
 
     fun openDevicePicker() {
@@ -54,11 +100,42 @@ class WearViewModel : ViewModel() {
     }
 
     /**
-     * Placeholder until `:transport` exists. Records the intent so the connecting
-     * screen can be seen and tested, then leaves the transition to the real link.
+     * Starts a connection attempt for the active device. If [bondedAddresses] is
+     * provided and the device is no longer bonded in the OS, fails immediately
+     * with [FailureReason.NothingPaired] or [FailureReason.DeviceNoLongerPaired].
      */
-    fun connect() {
-        _model.update { it.copy(intent = ConnectionIntent.Connecting) }
+    fun connect(bondedAddresses: Set<String>? = null) {
+        val current = _model.value
+        val target = current.activeDevice ?: current.lastUsed
+
+        if (bondedAddresses != null) {
+            when {
+                target != null && target.address !in bondedAddresses -> {
+                    reportFailure(FailureReason.DeviceNoLongerPaired)
+                    return
+                }
+                target == null && bondedAddresses.isEmpty() -> {
+                    reportFailure(FailureReason.NothingPaired)
+                    return
+                }
+            }
+        }
+
+        val now = clock()
+        _model.update { state ->
+            val resolvedTarget = state.activeDevice ?: state.lastUsed
+            if (resolvedTarget == null) {
+                state.copy(intent = ConnectionIntent.Connecting)
+            } else {
+                val stamped = resolvedTarget.copy(lastUsedAtMillis = now)
+                state.copy(
+                    devices = state.devices.upsert(stamped),
+                    activeDevice = stamped,
+                    intent = ConnectionIntent.Connecting,
+                )
+            }
+        }
+        persist()
     }
 
     fun cancel() {
@@ -70,13 +147,26 @@ class WearViewModel : ViewModel() {
     }
 
     fun selectDevice(record: DeviceRecord) {
+        val stamped = record.copy(lastUsedAtMillis = clock())
         _model.update {
             it.copy(
-                activeDevice = record,
+                devices = it.devices.upsert(stamped),
+                activeDevice = stamped,
                 pickerOpen = false,
                 intent = ConnectionIntent.Connecting,
             )
         }
+        persist()
+    }
+
+    private fun persist() {
+        val state = _model.value
+        store.save(
+            StoredDevices(
+                devices = state.devices,
+                activeAddress = state.activeDevice?.address,
+            ),
+        )
     }
 
     private fun List<DeviceRecord>.upsert(record: DeviceRecord): List<DeviceRecord> {
@@ -89,6 +179,13 @@ class WearViewModel : ViewModel() {
     }
 
     companion object {
+        fun factory(context: Context): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    WearViewModel(store = SharedPreferencesDeviceStore(context)) as T
+            }
+
         fun bluetoothSettingsIntent(context: Context): Intent =
             Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

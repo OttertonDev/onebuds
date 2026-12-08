@@ -1,86 +1,72 @@
 package com.ottertondev.onebuds.wear.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.Card
-import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CircularProgressIndicator
-import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import com.ottertondev.onebuds.wear.R
+import com.ottertondev.onebuds.wear.ui.theme.OneBudsColors
 
 /**
  * Screen 1. First run: this watch has never held a buds connection.
  *
- * The only useful action is to send the user to Bluetooth settings, because
- * pairing happens there — this app deliberately never scans or pairs.
+ * Matches Figma `35:130` with the product title set to OneBuds.
  */
 @Composable
 fun NewDisconnectedScreen(onOpenBluetoothSettings: () -> Unit) {
-    ScreenScaffold(timeText = { TimeText() }) { padding ->
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            state = rememberScalingLazyListState(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item { ListHeader { Text("OneBuds") } }
-
-            item {
-                Card(onClick = {}, enabled = false, colors = CardDefaults.cardColors()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "No buds yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = "Pair your Galaxy Buds with this watch in Bluetooth settings first.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-
-            item {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenBluetoothSettings,
-                ) { Text("Open Bluetooth settings") }
-            }
-
-            item {
-                Text(
-                    text = "OneBuds never scans for devices.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+    ConnectionCenteredScaffold {
+        ScreenTitle("OneBuds")
+        Spacer(Modifier.height(6.dp))
+        ScreenSubtitle("Control your earbuds\nwith your watch.")
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            label = "Bluetooth Settings",
+            containerColor = OneBudsColors.PrimaryBlue,
+            width = 160.dp,
+            onClick = onOpenBluetoothSettings,
+        )
     }
 }
 
 /**
  * Screen 2. A buds connection has been used before and is not open right now.
+ *
+ * Matches Figma `34:17`.
  */
 @Composable
 fun SavedDisconnectedScreen(
@@ -88,99 +74,72 @@ fun SavedDisconnectedScreen(
     onConnect: () -> Unit,
     onChangeDevice: () -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) { padding ->
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            state = rememberScalingLazyListState(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item { ListHeader { Text("OneBuds") } }
-
-            item {
-                Card(onClick = onConnect) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = device.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = "Disconnected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            item {
-                Button(modifier = Modifier.fillMaxWidth(), onClick = onConnect) {
-                    Text("Connect")
-                }
-            }
-
-            item {
-                Button(modifier = Modifier.fillMaxWidth(), onClick = onChangeDevice) {
-                    Text("Change device")
-                }
-            }
-        }
+    ConnectionCenteredScaffold {
+        ScreenTitle(device.name)
+        Spacer(Modifier.height(6.dp))
+        ScreenSubtitle("Your earbuds aren't connected\nto your watch.")
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            label = "Connect",
+            containerColor = OneBudsColors.PrimaryBlue,
+            width = 140.dp,
+            onClick = onConnect,
+        )
+        Spacer(Modifier.height(6.dp))
+        PillButton(
+            label = "Change Device",
+            containerColor = OneBudsColors.SurfaceCard,
+            width = 140.dp,
+            onClick = onChangeDevice,
+        )
     }
 }
 
 /**
  * Screen 3. A connection attempt is in flight.
  *
- * Deliberately cancellable: an RFCOMM connect can take a few seconds and a watch
- * user should never be trapped on a spinner.
+ * Matches Figma `35:141`: animated four-dot spinner next to "Connecting..." and
+ * a "Change Device" pill below so the user can switch devices without being trapped.
  */
 @Composable
 fun SavedConnectingScreen(
     device: DeviceRecord,
-    onCancel: () -> Unit,
+    onChangeDevice: () -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) { padding ->
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            state = rememberScalingLazyListState(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    ConnectionCenteredScaffold {
+        ScreenTitle(device.name)
+        Spacer(Modifier.height(6.dp))
+        ScreenSubtitle("Your earbuds aren't connected\nto your watch.")
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.heightIn(min = 38.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListHeader { Text("OneBuds") } }
-
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator()
-                    Text(
-                        text = "Connecting to ${device.name}",
-                        style = MaterialTheme.typography.titleSmall,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-
-            item {
-                Button(modifier = Modifier.fillMaxWidth(), onClick = onCancel) {
-                    Text("Cancel")
-                }
-            }
+            BudsLoadingSpinner(size = 26.dp)
+            Text(
+                text = "Connecting...",
+                fontSize = 14.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Medium,
+                color = OneBudsColors.TextPrimary,
+            )
         }
+        Spacer(Modifier.height(6.dp))
+        PillButton(
+            label = "Change Device",
+            containerColor = OneBudsColors.SurfaceCard,
+            width = 140.dp,
+            onClick = onChangeDevice,
+        )
     }
 }
 
 /**
  * Screen 4. The attempt failed.
  *
- * The copy names the one thing that fixes it. [FailureReason] exists precisely so
- * this screen never has to say "something went wrong".
+ * Shows a single Bluetooth Settings pill when OS/permission/pairing setup is needed
+ * (matching Figma `36:158`), or Try Again + Change Device when the buds were unreachable.
  */
 @Composable
 fun SavedFailedScreen(
@@ -190,69 +149,38 @@ fun SavedFailedScreen(
     onOpenBluetoothSettings: () -> Unit,
     onChangeDevice: () -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) { padding ->
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            state = rememberScalingLazyListState(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item { ListHeader { Text("OneBuds") } }
-
-            item {
-                Card(
-                    onClick = {},
-                    enabled = false,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "Could not connect",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = reason.explanation(device),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-
-            if (reason.needsBluetoothSettings) {
-                item {
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = onOpenBluetoothSettings) {
-                        Text("Bluetooth settings")
-                    }
-                }
-            }
-
-            item {
-                Button(modifier = Modifier.fillMaxWidth(), onClick = onRetry) {
-                    Text("Try again")
-                }
-            }
-
-            item {
-                Button(modifier = Modifier.fillMaxWidth(), onClick = onChangeDevice) {
-                    Text("Change device")
-                }
-            }
+    ConnectionCenteredScaffold {
+        ScreenTitle(device.name)
+        Spacer(Modifier.height(6.dp))
+        ScreenSubtitle(reason.explanation(device))
+        Spacer(Modifier.height(16.dp))
+        if (reason.needsBluetoothSettings) {
+            PillButton(
+                label = "Bluetooth Settings",
+                containerColor = OneBudsColors.PrimaryBlue,
+                width = 160.dp,
+                onClick = onOpenBluetoothSettings,
+            )
+        } else {
+            PillButton(
+                label = "Try Again",
+                containerColor = OneBudsColors.PrimaryBlue,
+                width = 140.dp,
+                onClick = onRetry,
+            )
+            Spacer(Modifier.height(6.dp))
+            PillButton(
+                label = "Change Device",
+                containerColor = OneBudsColors.SurfaceCard,
+                width = 140.dp,
+                onClick = onChangeDevice,
+            )
         }
     }
 }
 
 /**
- * Screens 5 and 6. The picker, with the device currently being connected to
- * marked so the list never looks stuck.
+ * Screens 5 and 6. The saved-device picker (`35:104` and `39:241`).
  */
 @Composable
 fun ChangeDeviceScreen(
@@ -261,63 +189,233 @@ fun ChangeDeviceScreen(
     connectingTo: DeviceRecord?,
     onSelect: (DeviceRecord) -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) { padding ->
-        if (devices.isEmpty()) {
+    ScreenScaffold(timeText = { TimeText() }) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OneBudsColors.Background),
+        ) {
+            if (devices.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = "Saved device",
+                        fontSize = 14.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = OneBudsColors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ScreenSubtitle("No buds have been paired\nwith this watch yet.")
+                }
+                return@Box
+            }
+
             ScalingLazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(padding),
-                state = rememberScalingLazyListState(),
+                modifier = Modifier.fillMaxSize(),
+                state = rememberScalingLazyListState(initialCenterItemIndex = 0),
+                contentPadding = PaddingValues(
+                    top = 36.dp,
+                    bottom = 24.dp,
+                    start = 18.dp,
+                    end = 18.dp,
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item { ListHeader { Text("Change device") } }
                 item {
                     Text(
-                        text = "No buds have been paired with this watch yet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Saved device",
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        fontSize = 14.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = OneBudsColors.TextSecondary,
                         textAlign = TextAlign.Center,
                     )
                 }
-            }
-            return@ScreenScaffold
-        }
 
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            state = rememberScalingLazyListState(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            item { ListHeader { Text("Change device") } }
-
-            items(devices, key = { it.address }) { device ->
-                val isConnecting = connectingTo?.address == device.address
-                Card(onClick = { if (!isConnecting) onSelect(device) }) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = device.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = when {
-                                isConnecting -> "Connecting…"
-                                lastUsed?.address == device.address -> "Last used"
-                                else -> device.modelName ?: "Saved"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isConnecting) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                items(devices, key = { it.address }) { device ->
+                    val isConnecting = connectingTo?.address == device.address
+                    val subLabel = when {
+                        isConnecting -> "Connecting..."
+                        lastUsed?.address == device.address -> "Last used"
+                        else -> null
                     }
+                    DevicePickerRow(
+                        device = device,
+                        subLabel = subLabel,
+                        isConnecting = isConnecting,
+                        onClick = { if (!isConnecting) onSelect(device) },
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DevicePickerRow(
+    device: DeviceRecord,
+    subLabel: String?,
+    isConnecting: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .clip(CircleShape)
+            .background(OneBudsColors.SurfaceCard)
+            .clickable(enabled = !isConnecting, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(35.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isConnecting) {
+                BudsLoadingSpinner(
+                    size = 35.dp,
+                    orbitFraction = 20.592f / 70.013f,
+                    dotFraction = 14.414f / 70.013f,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(budsIconRes(device)),
+                    contentDescription = null,
+                    tint = OneBudsColors.TextPrimary,
+                    modifier = Modifier.size(35.dp),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = device.name,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+                color = OneBudsColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subLabel != null) {
+                Text(
+                    text = subLabel,
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = OneBudsColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionCenteredScaffold(
+    content: @Composable () -> Unit,
+) {
+    ScreenScaffold(timeText = { TimeText() }) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OneBudsColors.Background),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 34.dp, bottom = 20.dp, start = 18.dp, end = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Medium,
+        color = OneBudsColors.TextPrimary,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun ScreenSubtitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 14.sp,
+        lineHeight = 17.sp,
+        fontWeight = FontWeight.Normal,
+        color = OneBudsColors.TextSecondary,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun PillButton(
+    label: String,
+    containerColor: Color,
+    width: Dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .heightIn(min = 38.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = OneBudsColors.TextPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@DrawableRes
+private fun budsIconRes(device: DeviceRecord): Int {
+    val label = "${device.modelName.orEmpty()} ${device.name}"
+    return if (label.contains("buds3", ignoreCase = true) ||
+        label.contains("buds 3", ignoreCase = true)
+    ) {
+        R.drawable.ic_buds3
+    } else {
+        R.drawable.ic_buds
     }
 }
 
@@ -333,9 +431,14 @@ private val FailureReason.needsBluetoothSettings: Boolean
     }
 
 private fun FailureReason.explanation(device: DeviceRecord): String = when (this) {
-    FailureReason.BluetoothOff -> "Bluetooth is off on this watch. Turn it on and try again."
-    FailureReason.PermissionMissing -> "OneBuds needs the nearby-devices permission."
-    FailureReason.NothingPaired -> "Nothing is paired with this watch yet. Pair the buds in Bluetooth settings."
-    FailureReason.DeviceNoLongerPaired -> "${device.name} is no longer paired. Pair it again in Bluetooth settings."
-    FailureReason.CouldNotReachBuds -> "${device.name} did not respond. Move the buds closer and try again."
+    FailureReason.BluetoothOff ->
+        "Couldn't connect, Check the Bluetooth connection and try again."
+    FailureReason.PermissionMissing ->
+        "Allow nearby devices permission in Settings and try again."
+    FailureReason.NothingPaired ->
+        "Pair your earbuds in Bluetooth settings first."
+    FailureReason.DeviceNoLongerPaired ->
+        "${device.name} is no longer paired. Check Bluetooth settings."
+    FailureReason.CouldNotReachBuds ->
+        "${device.name} didn't respond. Move your buds closer and try again."
 }

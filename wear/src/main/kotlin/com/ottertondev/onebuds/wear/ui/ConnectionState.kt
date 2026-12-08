@@ -1,11 +1,14 @@
 package com.ottertondev.onebuds.wear.ui
 
+import kotlinx.serialization.Serializable
+
 /**
  * A pair of buds this watch has used before.
  *
  * [address] is the only stable identity: the Bluetooth name can be changed by the
  * owner and is not unique, and a model name is a guess until the buds tell us.
  */
+@Serializable
 data class DeviceRecord(
     val address: String,
     val name: String,
