@@ -52,17 +52,17 @@ read and tested against a written specification.
 | | Version | API |
 |---|---|---|
 | Phone | Android 13 and above | 33 |
-| Watch | Wear OS 5.0 and above | 34 |
+| Watch | Wear OS 4 and above | 33 |
 | Build | JDK 21, Android SDK 37 | |
 
-Wear OS 5 is built on Android 14, so the two floors sit on the same scale: the watch
-starts one Android version above the phone. They are separate APKs on separate devices,
-so the two numbers are independent — the phone floor is lower only because Android 13
-phones are still common, while Wear OS 5 is where the platform's power work landed.
+Both floors are API 33 — Android 13, and Android 13 is the base of Wear OS 4. That
+covers Wear OS 4, 5 and 6 watches rather than only the newest ones, which matters
+because Wear OS 4 hardware is still perfectly capable and there is no API-34 feature
+this app needs.
 
-**Choosing Wear OS 5 as the floor excludes Wear OS 4 watches (API 33).** Nothing in the
-design needs an API-34-only feature, so lowering `:wear` to 33 is a one-line change if
-that trade-off ever needs revisiting.
+Wear OS 3 and 3.5 watches (API 30) are **not** supported. That platform is
+effectively retired: Fossil left the smartwatch market in 2024 and those devices
+never received a newer Wear OS.
 
 ```sh
 ./gradlew :protocol:test        # wire format tests, no device needed
