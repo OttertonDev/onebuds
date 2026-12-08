@@ -49,15 +49,20 @@ read and tested against a written specification.
 
 ## Requirements
 
-| | |
-|---|---|
-| Phone | Android 13 (API 33) and above |
-| Watch | Wear OS 5.0 (API 34) and above |
-| Build | JDK 21, Android SDK 37 |
+| | Version | API |
+|---|---|---|
+| Phone | Android 13 and above | 33 |
+| Watch | Wear OS 5.0 and above | 34 |
+| Build | JDK 21, Android SDK 37 | |
 
-API 33 is the floor on both sides because the Bluetooth permissions this app needs
-(`BLUETOOTH_CONNECT`) only exist from Android 12, and the Wearable Data Layer APIs used for
-the phone ↔ watch link are cleanest from 13 onward.
+Wear OS 5 is built on Android 14, so the two floors sit on the same scale: the watch
+starts one Android version above the phone. They are separate APKs on separate devices,
+so the two numbers are independent — the phone floor is lower only because Android 13
+phones are still common, while Wear OS 5 is where the platform's power work landed.
+
+**Choosing Wear OS 5 as the floor excludes Wear OS 4 watches (API 33).** Nothing in the
+design needs an API-34-only feature, so lowering `:wear` to 33 is a one-line change if
+that trade-off ever needs revisiting.
 
 ```sh
 ./gradlew :protocol:test        # wire format tests, no device needed
