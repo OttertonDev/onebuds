@@ -20,6 +20,7 @@ import com.ottertondev.onebuds.wear.ui.ConnectionModel
 import com.ottertondev.onebuds.wear.ui.ConnectionState
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
 import com.ottertondev.onebuds.wear.ui.FailureReason
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,16 +35,38 @@ class WearViewModel(
     private val store: DeviceStore = InMemoryDeviceStore(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val link: BudsLink? = null,
+    linkSource: Flow<BudsLink?>? = null,
 ) : ViewModel() {
 
     private val _model = MutableStateFlow(loadInitialModel())
     val model: StateFlow<ConnectionModel> = _model.asStateFlow()
 
+    /**
+     * The link currently in use. A fixed [link] wins; otherwise this follows
+     * [linkSource] so a ViewModel created before the service published its link
+     * picks it up instead of staying linkless forever.
+     */
+    @Volatile
+    private var activeLink: BudsLink? = link
+
     init {
         if (link != null) {
+            observe(link)
+        } else if (linkSource != null) {
             viewModelScope.launch {
-                link.state.collect { linkState -> applyLinkState(linkState) }
+                linkSource.collect { published ->
+                    if (published != null && published !== activeLink) {
+                        activeLink = published
+                        observe(published)
+                    }
+                }
             }
+        }
+    }
+
+    private fun observe(source: BudsLink) {
+        viewModelScope.launch {
+            source.state.collect { linkState -> applyLinkState(linkState) }
         }
     }
 
@@ -175,17 +198,24 @@ class WearViewModel(
         }
         persist()
 
-        targetAddress?.let { link?.connect(it) }
+        // Nothing would drive the screen back out of Connecting if the link
+        // never reaches us, so say so instead of spinning forever.
+        val resolvedLink = activeLink
+        if (resolvedLink == null) {
+            reportFailure(FailureReason.CouldNotReachBuds)
+            return
+        }
+        targetAddress?.let(resolvedLink::connect)
     }
 
     fun cancel() {
-        link?.disconnect()
+        activeLink?.disconnect()
         _model.update { it.copy(intent = ConnectionIntent.Idle) }
     }
 
     /** Leave the link open. The link publishes `Idle`, which resets the intent. */
     fun disconnect() {
-        link?.disconnect()
+        activeLink?.disconnect()
         _model.update { it.copy(intent = ConnectionIntent.Idle) }
     }
 
@@ -253,13 +283,18 @@ class WearViewModel(
     }
 
     companion object {
-        fun factory(context: Context, link: BudsLink? = null): ViewModelProvider.Factory =
+        fun factory(
+            context: Context,
+            link: BudsLink? = null,
+            linkSource: Flow<BudsLink?>? = null,
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
                     WearViewModel(
                         store = SharedPreferencesDeviceStore(context),
                         link = link,
+                        linkSource = linkSource,
                     ) as T
             }
 

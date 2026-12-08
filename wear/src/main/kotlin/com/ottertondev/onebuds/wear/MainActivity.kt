@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 val viewModel: WearViewModel = viewModel(
                     factory = WearViewModel.factory(
                         context = applicationContext,
-                        link = BudsLinkHolder.peek(),
+                        linkSource = BudsLinkHolder.link,
                     ),
                 )
                 val model by viewModel.model.collectAsStateWithLifecycle()

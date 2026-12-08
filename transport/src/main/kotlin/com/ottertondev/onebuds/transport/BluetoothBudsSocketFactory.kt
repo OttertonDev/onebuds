@@ -13,6 +13,9 @@ import java.util.UUID
  */
 val BUDS_SERVICE_UUID: UUID = UUID.fromString("2e73a4ad-332d-41fc-90e2-16bef06523f2")
 
+/** How long a single RFCOMM `connect()` may block before it is abandoned. */
+const val DEFAULT_CONNECT_TIMEOUT_MILLIS = 10_000L
+
 /**
  * Opens a real RFCOMM socket to a bonded Galaxy Buds device.
  *
@@ -23,6 +26,7 @@ val BUDS_SERVICE_UUID: UUID = UUID.fromString("2e73a4ad-332d-41fc-90e2-16bef0652
  */
 class BluetoothBudsSocketFactory(
     private val adapter: BluetoothAdapter,
+    private val connectTimeoutMillis: Long = DEFAULT_CONNECT_TIMEOUT_MILLIS,
 ) : BudsSocketFactory {
 
     override fun open(address: String): BudsSocket {
@@ -34,13 +38,51 @@ class BluetoothBudsSocketFactory(
         // first connect attempt fail outright.
         runCatching { adapter.cancelDiscovery() }
 
-        val socket = try {
-            device.createRfcommSocketToServiceRecord(BUDS_SERVICE_UUID).also { it.connect() }
+        return try {
+            BluetoothBudsSocket(connect(device.createRfcommSocketToServiceRecord(BUDS_SERVICE_UUID)))
         } catch (secureFailure: IOException) {
-            device.createInsecureRfcommSocketToServiceRecord(BUDS_SERVICE_UUID).also { it.connect() }
+            BluetoothBudsSocket(connect(device.createInsecureRfcommSocketToServiceRecord(BUDS_SERVICE_UUID)))
+        }
+    }
+
+    /**
+     * `BluetoothSocket.connect()` has no timeout of its own and blocks until the
+     * stack gives up — which, against a manager channel the buds are not
+     * answering, can be well over a minute. Racing it against a deadline and
+     * closing the socket on expiry (which unblocks the call) turns that into a
+     * prompt, reportable failure.
+     */
+    private fun connect(socket: BluetoothSocket): BluetoothSocket {
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+
+        val worker = Thread({
+            try {
+                socket.connect()
+            } catch (failed: Throwable) {
+                failure.set(failed)
+            }
+        }, "onebuds-rfcomm-connect")
+
+        worker.isDaemon = true
+        worker.start()
+        worker.join(connectTimeoutMillis)
+
+        if (worker.isAlive) {
+            runCatching { socket.close() }
+            worker.join(CLOSE_UNBLOCK_MILLIS)
+            throw IOException("RFCOMM connect timed out after ${connectTimeoutMillis}ms")
         }
 
-        return BluetoothBudsSocket(socket)
+        failure.get()?.let { failed ->
+            runCatching { socket.close() }
+            throw (failed as? IOException) ?: IOException(failed)
+        }
+
+        return socket
+    }
+
+    private companion object {
+        const val CLOSE_UNBLOCK_MILLIS = 500L
     }
 }
 
@@ -59,3 +101,4 @@ private class BluetoothBudsSocket(
  * on" apart from "the buds refused", which retrying would never fix.
  */
 class BluetoothOffException : IOException("Bluetooth is switched off")
+

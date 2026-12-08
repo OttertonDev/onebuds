@@ -18,6 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Keeps the buds link alive as a connected-device foreground service, so the
@@ -135,21 +138,27 @@ class BudsLinkService : Service() {
  *
  * A holder rather than a bound connection: every consumer only needs the
  * observable state, and binding would add a lifecycle to unbind for no gain.
+ *
+ * Published as a flow because the service and the UI start concurrently: the UI
+ * composes before `startForegroundService` has reached `onCreate`, so a one-shot
+ * getter would hand the UI a null link and it would stay null forever.
  */
 object BudsLinkHolder {
 
-    @Volatile
-    private var link: BudsLink? = null
+    private val _link = MutableStateFlow<BudsLink?>(null)
+
+    /** The current link, or null until the service has created it. */
+    val link: StateFlow<BudsLink?> = _link.asStateFlow()
 
     @Synchronized
     fun set(created: BudsLink) {
-        link = created
+        _link.value = created
     }
 
-    fun peek(): BudsLink? = link
+    fun peek(): BudsLink? = _link.value
 
     @Synchronized
     fun clear() {
-        link = null
+        _link.value = null
     }
 }
