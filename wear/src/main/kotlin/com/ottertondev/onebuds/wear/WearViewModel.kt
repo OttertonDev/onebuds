@@ -11,29 +11,65 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.ottertondev.onebuds.transport.BudsLink
+import com.ottertondev.onebuds.transport.BudsLinkState
+import com.ottertondev.onebuds.transport.LinkFailure
 import com.ottertondev.onebuds.wear.ui.ConnectionIntent
 import com.ottertondev.onebuds.wear.ui.ConnectionModel
+import com.ottertondev.onebuds.wear.ui.ConnectionState
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
 import com.ottertondev.onebuds.wear.ui.FailureReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
- * Owns the connection screen state and persists remembered devices.
- *
- * The buds RFCOMM link itself will live in `:transport`; until that module is
- * implemented, [connect] records the connecting intent after checking local
- * Bluetooth preconditions and paired-device status.
+ * Owns the connection screen state, persists remembered devices, and reports
+ * what the buds link in `:transport` is doing.
  */
 class WearViewModel(
     private val store: DeviceStore = InMemoryDeviceStore(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val link: BudsLink? = null,
 ) : ViewModel() {
 
     private val _model = MutableStateFlow(loadInitialModel())
     val model: StateFlow<ConnectionModel> = _model.asStateFlow()
+
+    init {
+        if (link != null) {
+            viewModelScope.launch {
+                link.state.collect { linkState -> applyLinkState(linkState) }
+            }
+        }
+    }
+
+    /**
+     * Mirrors the transport's state onto the screen intent. The transport speaks
+     * in socket outcomes; this is where they become what the user is told.
+     */
+    private fun applyLinkState(linkState: BudsLinkState) {
+        val intent = when (linkState) {
+            BudsLinkState.Idle -> return
+            BudsLinkState.Connecting -> ConnectionIntent.Connecting
+            BudsLinkState.Connected -> ConnectionIntent.Connected
+            is BudsLinkState.Failed -> ConnectionIntent.Failed(linkState.reason.toFailureReason())
+        }
+        _model.update { it.copy(intent = intent, debugPreview = null) }
+    }
+
+    private fun LinkFailure.toFailureReason(): FailureReason = when (this) {
+        LinkFailure.DeviceNotBonded -> FailureReason.DeviceNoLongerPaired
+        LinkFailure.BluetoothOff, LinkFailure.NoAdapter -> FailureReason.BluetoothOff
+        LinkFailure.LeaseNotGranted,
+        LinkFailure.SocketRefused,
+        LinkFailure.SocketClosed,
+        LinkFailure.ReadError,
+        -> FailureReason.CouldNotReachBuds
+    }
 
     private fun loadInitialModel(): ConnectionModel {
         val saved = store.load()
@@ -122,12 +158,14 @@ class WearViewModel(
         }
 
         val now = clock()
+        var targetAddress: String? = null
         _model.update { state ->
             val resolvedTarget = state.activeDevice ?: state.lastUsed
             if (resolvedTarget == null) {
                 state.copy(intent = ConnectionIntent.Connecting)
             } else {
                 val stamped = resolvedTarget.copy(lastUsedAtMillis = now)
+                targetAddress = stamped.address
                 state.copy(
                     devices = state.devices.upsert(stamped),
                     activeDevice = stamped,
@@ -136,10 +174,46 @@ class WearViewModel(
             }
         }
         persist()
+
+        targetAddress?.let { link?.connect(it) }
     }
 
     fun cancel() {
+        link?.disconnect()
         _model.update { it.copy(intent = ConnectionIntent.Idle) }
+    }
+
+    /** Leave the link open. The link publishes `Idle`, which resets the intent. */
+    fun disconnect() {
+        link?.disconnect()
+        _model.update { it.copy(intent = ConnectionIntent.Idle) }
+    }
+
+    /**
+     * Hidden debug affordance: each tap of the clock area advances to the next
+     * screen, starting from whatever is showing right now, so the first tap
+     * always changes something. After the last screen it clears the override and
+     * returns to the real model.
+     */
+    fun cycleDebugPreview() {
+        val sample = _model.value.activeDevice
+            ?: _model.value.lastUsed
+            ?: DeviceRecord(address = "00:00:00:00:00:00", name = "Kirati's Buds3 FE")
+
+        _model.update { current ->
+            val shown = current.toScreenState()
+            val next = when (shown) {
+                is ConnectionState.NewDisconnected -> ConnectionState.SavedDisconnected(sample)
+                is ConnectionState.SavedDisconnected -> ConnectionState.SavedConnecting(sample)
+                is ConnectionState.SavedConnecting ->
+                    ConnectionState.SavedFailed(sample, FailureReason.CouldNotReachBuds)
+                is ConnectionState.SavedFailed -> ConnectionState.ChangeDevice(listOf(sample), sample)
+                is ConnectionState.ChangeDevice -> ConnectionState.ChangeDeviceConnecting(listOf(sample), sample)
+                is ConnectionState.ChangeDeviceConnecting -> ConnectionState.Connected(sample)
+                is ConnectionState.Connected -> null
+            }
+            current.copy(debugPreview = next)
+        }
     }
 
     fun reportFailure(reason: FailureReason) {
@@ -179,11 +253,14 @@ class WearViewModel(
     }
 
     companion object {
-        fun factory(context: Context): ViewModelProvider.Factory =
+        fun factory(context: Context, link: BudsLink? = null): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    WearViewModel(store = SharedPreferencesDeviceStore(context)) as T
+                    WearViewModel(
+                        store = SharedPreferencesDeviceStore(context),
+                        link = link,
+                    ) as T
             }
 
         fun bluetoothSettingsIntent(context: Context): Intent =

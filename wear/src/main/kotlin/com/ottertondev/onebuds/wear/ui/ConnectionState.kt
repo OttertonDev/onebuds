@@ -68,12 +68,25 @@ sealed interface ConnectionState {
         val devices: List<DeviceRecord>,
         val connectingTo: DeviceRecord,
     ) : ConnectionState
+
+    /**
+     * 7. The link is open.
+     *
+     * A placeholder beyond the six designed screens: the Figma frames only cover
+     * not-yet-connected, and without this the spinner would run forever on
+     * success. Replaced by the real control screens.
+     */
+    data class Connected(val device: DeviceRecord) : ConnectionState
 }
 
 /** What the user or the system is currently asking for. */
 sealed interface ConnectionIntent {
     data object Idle : ConnectionIntent
     data object Connecting : ConnectionIntent
+
+    /** The link is open. A placeholder until the control screens land. */
+    data object Connected : ConnectionIntent
+
     data class Failed(val reason: FailureReason) : ConnectionIntent
 }
 
@@ -86,6 +99,11 @@ data class ConnectionModel(
     val activeDevice: DeviceRecord? = null,
     val intent: ConnectionIntent = ConnectionIntent.Idle,
     val pickerOpen: Boolean = false,
+    /**
+     * Debug preview: when set, the screen is forced to this state regardless of
+     * the real model. Used by the hidden clock-screen cycler; null in normal use.
+     */
+    val debugPreview: ConnectionState? = null,
 ) {
 
     /** Most recently used first, so the picker puts the likely choice on top. */
@@ -96,6 +114,8 @@ data class ConnectionModel(
         get() = orderedDevices.firstOrNull()
 
     fun toScreenState(): ConnectionState {
+        debugPreview?.let { return it }
+
         val connectingTo = activeDevice
 
         if (pickerOpen) {
@@ -114,6 +134,7 @@ data class ConnectionModel(
         return when (intent) {
             ConnectionIntent.Idle -> ConnectionState.SavedDisconnected(device)
             ConnectionIntent.Connecting -> ConnectionState.SavedConnecting(device)
+            ConnectionIntent.Connected -> ConnectionState.Connected(device)
             is ConnectionIntent.Failed -> ConnectionState.SavedFailed(device, intent.reason)
         }
     }

@@ -23,6 +23,8 @@ kotlin {
 
 dependencies {
     api(project(":protocol"))
+    // BudsCommandSink is the relay's contract for what the link must be able to do.
+    implementation(project(":relay"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 

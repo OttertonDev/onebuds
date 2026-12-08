@@ -180,6 +180,32 @@ fun SavedFailedScreen(
 }
 
 /**
+ * Screen 7. The link is open.
+ *
+ * A placeholder beyond the six designed screens: the Figma frames stop at
+ * not-yet-connected, so this reuses the existing layout until the real control
+ * screens (battery, noise control, equalizer) are designed and built.
+ */
+@Composable
+fun ConnectedScreen(
+    device: DeviceRecord,
+    onDisconnect: () -> Unit,
+) {
+    ConnectionCenteredScaffold {
+        ScreenTitle(device.name)
+        Spacer(Modifier.height(6.dp))
+        ScreenSubtitle("Connected")
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            label = "Disconnect",
+            containerColor = OneBudsColors.SurfaceCard,
+            width = 140.dp,
+            onClick = onDisconnect,
+        )
+    }
+}
+
+/**
  * Screens 5 and 6. The saved-device picker (`35:104` and `39:241`).
  */
 @Composable

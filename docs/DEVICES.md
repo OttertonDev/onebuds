@@ -23,6 +23,14 @@ Everything else. The protocol notes were written from published documentation, n
 from captures taken on the devices above. Where a wire detail has not been confirmed
 on real hardware, `docs/PROTOCOL.md` says so.
 
+## Emulator
+
+`:wear` has been run on the `Wear_OS_XL_Round` AVD (API 36, `x86_64`, 480×480) for
+UI work only. An AVD has no Bluetooth adapter, so this verifies the screen states and
+the failure path — a Connect attempt reports Bluetooth off — and says nothing about
+the RFCOMM link. The `:transport` socket path, the insecure-RFCOMM fallback and the
+inbound CRC variant are still unconfirmed on hardware.
+
 ## Recording a capture
 
 When adding a capture from real hardware, note the device, OS build, and firmware
