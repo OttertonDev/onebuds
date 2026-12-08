@@ -47,9 +47,17 @@ is out of reach, the watch takes the link for itself.
 `docs/PROTOCOL.md` records the wire format OneBuds implements, so the protocol layer can be
 read and tested against a written specification.
 
-## Building
+## Requirements
 
-Requires JDK 21 and Android SDK 37.
+| | |
+|---|---|
+| Phone | Android 13 (API 33) and above |
+| Watch | Wear OS 5.0 (API 34) and above |
+| Build | JDK 21, Android SDK 37 |
+
+API 33 is the floor on both sides because the Bluetooth permissions this app needs
+(`BLUETOOTH_CONNECT`) only exist from Android 12, and the Wearable Data Layer APIs used for
+the phone ↔ watch link are cleanest from 13 onward.
 
 ```sh
 ./gradlew :protocol:test        # wire format tests, no device needed

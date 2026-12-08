@@ -13,7 +13,7 @@ android {
         // messages between the same package on two devices. Namespace stays distinct
         // above so the two R classes never collide.
         applicationId = "com.ottertondev.onebuds"
-        minSdk = 30
+        minSdk = 34
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
