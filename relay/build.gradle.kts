@@ -10,6 +10,9 @@ kotlin {
 }
 
 dependencies {
+    // Commands speak the wire vocabulary (NoiseMode, EqPreset) rather than
+    // redefining it, so the two layers cannot drift apart.
+    api(project(":protocol"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
 
