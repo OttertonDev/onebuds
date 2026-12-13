@@ -1,5 +1,6 @@
 package com.ottertondev.onebuds.protocol
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -103,5 +104,28 @@ class SppEncoderDecoderTest {
         val message = decoder.next()
         assertNotNull("a bad checksum must not hide a status update", message)
         assertEquals(1, decoder.checksumMismatches)
+    }
+
+    @Test
+    fun `crc16 matches the XMODEM check value`() {
+        assertEquals(0x31C3, Crc16.compute("123456789".toByteArray()))
+    }
+
+    @Test
+    fun `a noise control frame has the exact XMODEM bytes`() {
+        val frame = SppEncoder.encode(MessageIds.NOISE_CONTROL, byteArrayOf(0x01))
+        assertArrayEquals(
+            byteArrayOf(
+                0xFD.toByte(),
+                0x04,
+                0x00,
+                0x78,
+                0x01,
+                0xD1.toByte(),
+                0x91.toByte(),
+                0xDD.toByte(),
+            ),
+            frame,
+        )
     }
 }

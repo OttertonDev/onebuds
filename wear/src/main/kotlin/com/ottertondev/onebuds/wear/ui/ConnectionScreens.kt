@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,9 +39,12 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
+import com.ottertondev.onebuds.protocol.BudsStatus
+import com.ottertondev.onebuds.protocol.EqPreset
+import com.ottertondev.onebuds.protocol.NoiseMode
 import com.ottertondev.onebuds.wear.R
 import com.ottertondev.onebuds.wear.ui.theme.OneBudsColors
+import com.ottertondev.onebuds.wear.ui.theme.OneUiSansFontFamily
 
 /**
  * Screen 1. First run: this watch has never held a buds connection.
@@ -118,6 +122,7 @@ fun SavedConnectingScreen(
         ) {
             BudsLoadingSpinner(size = 26.dp)
             Text(
+                fontFamily = OneUiSansFontFamily,
                 text = "Connecting...",
                 fontSize = 14.sp,
                 lineHeight = 17.sp,
@@ -180,27 +185,388 @@ fun SavedFailedScreen(
 }
 
 /**
- * Screen 7. The link is open.
+ * Screen 7. The controller: the link is open and the buds are reporting.
  *
- * A placeholder beyond the six designed screens: the Figma frames stop at
- * not-yet-connected, so this reuses the existing layout until the real control
- * screens (battery, noise control, equalizer) are designed and built.
+ * Battery, noise control and conversation detection all read the live
+ * [BudsStatus]; a null field means the buds have not told us yet and is shown
+ * as unknown rather than as zero.
  */
 @Composable
 fun ConnectedScreen(
     device: DeviceRecord,
+    status: BudsStatus?,
+    eqPreset: EqPreset?,
+    onSetNoiseMode: (NoiseMode) -> Unit,
+    onSetConversationDetection: (Boolean) -> Unit,
+    onSetEqPreset: (EqPreset) -> Unit,
+    onSetAncLevel: (Int) -> Unit,
+    onSetAmbientVolume: (Int) -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    ConnectionCenteredScaffold {
-        ScreenTitle(device.name)
+    val capabilities = BudsModel.from(device).capabilities
+    ScreenScaffold(timeText = {}) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OneBudsColors.Background),
+        ) {
+            ScalingLazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = rememberScalingLazyListState(initialCenterItemIndex = 0),
+                contentPadding = PaddingValues(
+                    top = 32.dp,
+                    bottom = 18.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    ScreenTitle(device.name)
+                }
+                item {
+                    BatteryRow(status)
+                }
+                item {
+                    SectionLabel("Noise control")
+                }
+                item {
+                    NoiseModeSelector(
+                        modes = capabilities.noiseModes,
+                        current = status?.noiseMode,
+                        onSelect = onSetNoiseMode,
+                    )
+                }
+
+                when (status?.noiseMode) {
+                    NoiseMode.CANCELLING -> item {
+                        LevelStepperIfSupported(
+                            label = "Active noise cancelling level",
+                            level = status?.ancLevel,
+                            range = capabilities.ancLevels,
+                            onChange = onSetAncLevel,
+                        )
+                    }
+
+                    NoiseMode.TRANSPARENT -> item {
+                        LevelStepperIfSupported(
+                            label = "Ambient sound volume",
+                            level = status?.ambientVolume,
+                            range = capabilities.ambientLevels,
+                            onChange = onSetAmbientVolume,
+                        )
+                    }
+
+                    else -> Unit
+                }
+                if (capabilities.supportsConversationDetection) {
+                    item {
+                        ConversationDetectionRow(
+                            enabled = status?.conversationDetection,
+                            onToggle = onSetConversationDetection,
+                        )
+                    }
+                }
+                if (capabilities.supportsEqPresets) {
+                    item {
+                        SectionLabel("Equalizer")
+                    }
+                    item {
+                        EqPresetSelector(
+                            current = eqPreset,
+                            onSelect = onSetEqPreset,
+                        )
+                    }
+                }
+                item {
+                    PillButton(
+                        label = "Disconnect",
+                        containerColor = OneBudsColors.SurfaceCard,
+                        width = 140.dp,
+                        onClick = onDisconnect,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryRow(status: BudsStatus?) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BatteryCell(label = "L", percent = status?.leftBattery)
+        BatteryCell(label = "R", percent = status?.rightBattery)
+        BatteryCell(label = "Case", percent = status?.caseBattery, isCase = true)
+    }
+}
+
+@Composable
+private fun BatteryCell(label: String, percent: Int?, isCase: Boolean = false) {
+    Column(
+        modifier = Modifier
+            .width(58.dp)
+            .height(46.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(OneBudsColors.SurfaceCard),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = label,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Normal,
+            color = OneBudsColors.TextSecondary,
+        )
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = batteryText(percent, isCase),
+            fontSize = 15.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = OneBudsColors.TextPrimary,
+        )
+    }
+}
+
+/**
+ * A stepped control for the two `0..4` levels. The stock app draws a slider;
+ * on the round face a five-segment bar stays readable and each segment is a
+ * direct target.
+ */
+@Composable
+private fun LevelStepperIfSupported(
+    label: String,
+    level: Int?,
+    range: IntRange?,
+    onChange: (Int) -> Unit,
+) {
+    if (range != null) {
+        LevelStepper(label = label, level = level, range = range, onChange = onChange)
+    }
+}
+@Composable
+private fun LevelStepper(
+    label: String,
+    level: Int?,
+    range: IntRange,
+    onChange: (Int) -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = label,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = OneBudsColors.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(6.dp))
-        ScreenSubtitle("Connected")
-        Spacer(Modifier.height(16.dp))
-        PillButton(
-            label = "Disconnect",
-            containerColor = OneBudsColors.SurfaceCard,
-            width = 140.dp,
-            onClick = onDisconnect,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StepButton(
+                label = "\u2212",
+                enabled = level != null && level > range.first,
+            ) {
+                onChange((level ?: range.first) - 1)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (step in range) {
+                    val filled = level != null && step <= level
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (filled) OneBudsColors.PrimaryBlue else OneBudsColors.SurfaceCard,
+                            )
+                            .clickable(role = Role.Button) { onChange(step) },
+                    )
+                }
+            }
+            StepButton(
+                label = "+",
+                enabled = level != null && level < range.last,
+            ) {
+                onChange((level ?: range.first) + 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(OneBudsColors.SurfaceCard)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = label,
+            fontSize = 16.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) OneBudsColors.TextPrimary else OneBudsColors.TextSecondary,
+        )
+    }
+}
+
+
+
+private fun NoiseMode.uiLabel(): String = when (this) {
+    NoiseMode.OFF -> "Off"
+    NoiseMode.CANCELLING -> "ANC"
+    NoiseMode.TRANSPARENT -> "Ambient"
+    NoiseMode.ADAPTIVE -> "Adaptive"
+}
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        fontFamily = OneUiSansFontFamily,
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        color = OneBudsColors.TextSecondary,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * The four noise modes in the same order as the protocol, two per row so they
+ * fit the round face. Nothing is highlighted until the buds report a mode.
+ */
+@Composable
+private fun NoiseModeSelector(
+    modes: List<NoiseMode>,
+    current: NoiseMode?,
+    onSelect: (NoiseMode) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        modes.chunked(2).forEach { rowModes ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowModes.forEach { mode ->
+                    NoiseModePill(mode.uiLabel(), mode, current, onSelect)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoicePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .width(95.dp)
+            .heightIn(min = 34.dp)
+            .clip(CircleShape)
+            .background(if (selected) OneBudsColors.PrimaryBlue else OneBudsColors.SurfaceCard)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = label,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (selected) OneBudsColors.TextPrimary else OneBudsColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+@Composable
+private fun EqPresetSelector(
+    current: EqPreset?,
+    onSelect: (EqPreset) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EqPreset.entries.chunked(2).forEach { rowPresets ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowPresets.forEach { preset ->
+                    ChoicePill(
+                        label = preset.label,
+                        selected = current == preset,
+                        onClick = { onSelect(preset) },
+                    )
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun NoiseModePill(
+    label: String,
+    mode: NoiseMode,
+    current: NoiseMode?,
+    onSelect: (NoiseMode) -> Unit,
+) {
+    ChoicePill(
+        label = label,
+        selected = current == mode,
+        onClick = { onSelect(mode) },
+    )
+}
+
+@Composable
+private fun ConversationDetectionRow(
+    enabled: Boolean?,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .width(196.dp)
+            .heightIn(min = 38.dp)
+            .clip(CircleShape)
+            .background(OneBudsColors.SurfaceCard)
+            .clickable(role = Role.Button) { onToggle(enabled != true) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = "Conversation detection",
+            modifier = Modifier.weight(1f),
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = OneBudsColors.TextSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            fontFamily = OneUiSansFontFamily,
+            text = when (enabled) {
+                true -> "On"
+                false -> "Off"
+                null -> "--"
+            },
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled == true) OneBudsColors.PrimaryBlue else OneBudsColors.TextSecondary,
         )
     }
 }
@@ -215,7 +581,7 @@ fun ChangeDeviceScreen(
     connectingTo: DeviceRecord?,
     onSelect: (DeviceRecord) -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) {
+    ScreenScaffold(timeText = {}) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -230,6 +596,7 @@ fun ChangeDeviceScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
+                        fontFamily = OneUiSansFontFamily,
                         text = "Saved device",
                         fontSize = 14.sp,
                         lineHeight = 17.sp,
@@ -257,6 +624,7 @@ fun ChangeDeviceScreen(
             ) {
                 item {
                     Text(
+                        fontFamily = OneUiSansFontFamily,
                         text = "Saved device",
                         modifier = Modifier.padding(bottom = 4.dp),
                         fontSize = 14.sp,
@@ -329,6 +697,7 @@ private fun DevicePickerRow(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
+                fontFamily = OneUiSansFontFamily,
                 text = device.name,
                 fontSize = 16.sp,
                 lineHeight = 19.sp,
@@ -339,6 +708,7 @@ private fun DevicePickerRow(
             )
             if (subLabel != null) {
                 Text(
+                    fontFamily = OneUiSansFontFamily,
                     text = subLabel,
                     fontSize = 14.sp,
                     lineHeight = 17.sp,
@@ -356,7 +726,7 @@ private fun DevicePickerRow(
 private fun ConnectionCenteredScaffold(
     content: @Composable () -> Unit,
 ) {
-    ScreenScaffold(timeText = { TimeText() }) {
+    ScreenScaffold(timeText = {}) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -380,6 +750,7 @@ private fun ConnectionCenteredScaffold(
 @Composable
 private fun ScreenTitle(text: String) {
     Text(
+        fontFamily = OneUiSansFontFamily,
         text = text,
         fontSize = 20.sp,
         lineHeight = 24.sp,
@@ -394,6 +765,7 @@ private fun ScreenTitle(text: String) {
 @Composable
 private fun ScreenSubtitle(text: String) {
     Text(
+        fontFamily = OneUiSansFontFamily,
         text = text,
         fontSize = 14.sp,
         lineHeight = 17.sp,
@@ -421,6 +793,7 @@ private fun PillButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
+            fontFamily = OneUiSansFontFamily,
             text = label,
             fontSize = 14.sp,
             lineHeight = 17.sp,
@@ -453,7 +826,9 @@ private val FailureReason.needsBluetoothSettings: Boolean
         FailureReason.DeviceNoLongerPaired,
         -> true
 
-        FailureReason.CouldNotReachBuds -> false
+        FailureReason.CouldNotReachBuds,
+        FailureReason.BudsInUse,
+        -> false
     }
 
 private fun FailureReason.explanation(device: DeviceRecord): String = when (this) {
@@ -467,4 +842,6 @@ private fun FailureReason.explanation(device: DeviceRecord): String = when (this
         "${device.name} is no longer paired. Check Bluetooth settings."
     FailureReason.CouldNotReachBuds ->
         "${device.name} didn't respond. Move your buds closer and try again."
+    FailureReason.BudsInUse ->
+        "Another app is using your earbuds. Close it, then try again."
 }

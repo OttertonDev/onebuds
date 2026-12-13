@@ -6,8 +6,10 @@ observable behaviour of the hardware: byte values, frame delimiters, offsets and
 message ids. They are recorded here so the implementation in `:protocol` has a
 specification it can be checked against and tested against.
 
-Everything in `:protocol` is written from this document. Nothing in it is copied
-from another implementation's source.
+Everything in `:protocol` is written from this document. The battery and
+placement layout is cross-checked against BudBuddy's `BudsPacketParser.kt`
+(BenEgeDeniz/BudBuddy, GPLv3), the upstream reference for these offsets; no
+upstream code is copied into OneBuds.
 
 ## Transport
 
@@ -48,10 +50,11 @@ bits 0-9    size = 1 (message id) + payload length + 2 (CRC)
 Total frame length = `7 + payloadLength`.
 
 CRC16 is computed over the **message id and payload only** — not over SOM, the
-header, the CRC itself, or EOM. OneBuds emits CCITT-FALSE (init `0xFFFF`,
-polynomial `0x1021`, no reflection, no final xor) and does not trust inbound CRCs
-until a real capture confirms the variant in use; the receive path tolerates a
-CRC mismatch and logs it rather than dropping the frame, because a dropped status
+header, the CRC itself, or EOM. OneBuds emits CRC-16/XMODEM (init `0x0000`,
+polynomial `0x1021`, no reflection, no final xor). The zero init follows the
+direction of BudBuddy's `SppPacketEncoder`; the implementation is independent.
+The inbound variant is still unconfirmed; the receive path tolerates a CRC
+mismatch and logs it rather than dropping the frame, because a dropped status
 frame is worse than a frame accepted with a logged warning.
 
 ## Message ids used by v0.1
@@ -95,30 +98,66 @@ Response direction (buds -> app):
 
 ## Status payload (id `0x61`), offsets used by v0.1
 
-Offsets are byte indices into the payload. Fields marked *size-dependent* are read
-only when the payload is long enough.
+Offsets are byte indices into the payload. The battery/placement block is read
+when the payload is longer than 7 bytes, matching BudBuddy's
+`BudsPacketParser.kt`. Payload length varies by model, so an exact length is not
+a gate.
 
 | offset | meaning |
 |---|---|
 | 2 | left battery percent |
 | 3 | right battery percent |
-| 6 | placement bitfield |
+| 6 | placement nibbles |
 | 7 | case battery percent |
 | 12 | noise control mode |
 | 23 | ambient volume level |
 | 24 | anc level |
 | 26 | conversation detection enabled |
 
-Charging flags and the case charging bit are size-dependent and will be pinned
-down by capture in v0.2; v0.1 reports battery percentage, placement and noise
-mode only.
+Battery bytes must be 0..100; anything outside that range is reported unknown.
+Case `0` is also unknown. A 60-byte Buds3 FE capture reads 100/98/73 at offsets
+2/3/7. Case battery is only reported when a placement nibble says a bud is in
+the case; otherwise the case value is not meaningful and is reported unknown.
 
-Placement bitfield, for the wear detection we show:
+Charging is not parsed by v0.1. BudBuddy reads a size-dependent charging byte at
+offset 42 (62-byte payload), 43 (44/64-byte), 36 (37/41-byte), and 43 as a
+fallback for payloads of at least 44 bytes; the bits are 1/16 for left, 2/4 for
+right and 1/2 for case.
+
+## Status payload (id `0x60`), legacy offsets
+
+Offsets are cross-checked against BudBuddy's `BudsPacketParser.kt`; no `0x60`
+frame has been captured locally yet. The battery/placement block is read when
+the payload is longer than 6 bytes.
+
+| offset | meaning |
+|---|---|
+| 1 | left battery percent |
+| 2 | right battery percent |
+| 5 | placement nibbles |
+| 6 | case battery percent |
+| 7 | charging flags — not battery |
+
+The same 0..100 range check and in-case rule as `0x61` apply. Charging bits at
+offset 7 are not parsed by v0.1.
+
+Placement byte, shared by `0x60` and `0x61`:
 
 ```
-bit 0  left worn
-bit 1  right worn
+high nibble  left state
+low nibble   right state
+
+0  disconnected
+1  wearing
+2  idle (not worn)
+3  in case
+4  closed case
+other  unknown
 ```
+
+`leftWorn`/`rightWorn` are true only for state `1`; known non-wearing states are
+false and unknown nibbles stay unknown. Case battery is reported only when
+either nibble is `3` or `4`.
 
 Noise control mode values:
 

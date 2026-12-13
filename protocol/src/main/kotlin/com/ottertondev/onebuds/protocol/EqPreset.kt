@@ -8,6 +8,7 @@ enum class EqPreset(val wire: Int, val label: String) {
     DYNAMIC(0x03, "Dynamic"),
     CLEAR(0x04, "Clear"),
     TREBLE_BOOST(0x05, "Treble boost"),
+    CUSTOM(0x07, "Custom"),
     ;
 
     fun toPayload(): ByteArray = byteArrayOf(wire.toByte())
@@ -15,7 +16,5 @@ enum class EqPreset(val wire: Int, val label: String) {
     companion object {
         fun fromWire(byte: Int): EqPreset? = entries.firstOrNull { it.wire == byte }
 
-        /** Preset index used when the user tunes the nine-band table instead. */
-        const val CUSTOM_WIRE = 0x07
     }
 }

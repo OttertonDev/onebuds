@@ -39,6 +39,7 @@ class ReconnectPolicyTest {
         assertFalse(policy.shouldRetry(LinkFailure.BluetoothOff))
         assertFalse(policy.shouldRetry(LinkFailure.NoAdapter))
         assertFalse(policy.shouldRetry(LinkFailure.LeaseNotGranted))
+        assertFalse(policy.shouldRetry(LinkFailure.Occupied))
     }
 
     @Test

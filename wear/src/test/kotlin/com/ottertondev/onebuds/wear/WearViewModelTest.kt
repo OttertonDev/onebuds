@@ -4,11 +4,29 @@ import com.ottertondev.onebuds.wear.ui.ConnectionIntent
 import com.ottertondev.onebuds.wear.ui.ConnectionState
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
 import com.ottertondev.onebuds.wear.ui.FailureReason
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WearViewModelTest {
+
+    @Before
+    fun installMainDispatcher() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDownMainDispatcher() {
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun `loads remembered devices and active selection from store on init`() {

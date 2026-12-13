@@ -28,6 +28,9 @@ class ReconnectPolicy(
         LinkFailure.BluetoothOff,
         LinkFailure.NoAdapter,
         LinkFailure.LeaseNotGranted,
+        // Another manager holds the channel. Retrying hides the cause and
+        // flaps against the other app; tell the user instead.
+        LinkFailure.Occupied,
         -> false
 
         LinkFailure.SocketRefused,

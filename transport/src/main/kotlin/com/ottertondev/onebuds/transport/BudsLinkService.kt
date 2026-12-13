@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,7 @@ class BudsLinkService : Service() {
         return RfcommBudsLink(
             socketFactory = factory,
             scope = scope,
+            log = { message -> Log.d("OneBudsAnc", message) },
         )
     }
 

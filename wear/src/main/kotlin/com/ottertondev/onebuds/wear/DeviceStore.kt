@@ -16,9 +16,21 @@ interface DeviceStore {
 }
 
 @Serializable
+data class StoredBudsState(
+    val leftBattery: Int? = null,
+    val rightBattery: Int? = null,
+    val caseBattery: Int? = null,
+    val noiseMode: Int? = null,
+    val ancLevel: Int? = null,
+    val ambientVolume: Int? = null,
+)
+
+@Serializable
 data class StoredDevices(
     val devices: List<DeviceRecord> = emptyList(),
     val activeAddress: String? = null,
+    val lastStatus: StoredBudsState? = null,
+    val eqPresetWire: Int? = null,
 )
 
 class InMemoryDeviceStore(initial: StoredDevices = StoredDevices()) : DeviceStore {

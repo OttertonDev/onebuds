@@ -1,6 +1,7 @@
 package com.ottertondev.onebuds.transport
 
 import com.ottertondev.onebuds.protocol.BudsStatus
+import com.ottertondev.onebuds.protocol.NoiseMode
 import com.ottertondev.onebuds.protocol.SppMessage
 import kotlinx.coroutines.flow.StateFlow
 
@@ -17,6 +18,16 @@ interface BudsLink {
 
     /** The last known buds status, merged from partial payloads. Null until one arrives. */
     val status: StateFlow<BudsStatus?>
+
+    /** Confirmation state of the last noise-control request. */
+    val noiseControl: StateFlow<NoiseControlStatus>
+
+    /**
+     * The last noise mode [send] accepted, or a mode adopted from a fresh
+     * status. Null until a mode is known. Used to dedupe repeated taps by the
+     * last sent mode rather than the optimistic UI selection.
+     */
+    val lastSentNoiseMode: NoiseMode?
 
     /** The address of the last [connect], so a reconnect knows where to go. */
     val address: String?

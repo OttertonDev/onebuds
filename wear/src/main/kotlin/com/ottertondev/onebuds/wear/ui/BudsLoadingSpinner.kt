@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,25 +74,21 @@ fun BudsLoadingSpinner(
         val dy = ny * orbitRadius
 
         // Draw blue dots first, green dot last so the centre convergence shows green on top.
-        drawCircle(
+        drawPath(
+            path = Path().apply { addOval(Rect(center = center + Offset(dx, dy), radius = dotRadius)) },
             color = OneBudsColors.SpinnerBlue,
-            radius = dotRadius,
-            center = center + Offset(dx, dy),
         )
-        drawCircle(
+        drawPath(
+            path = Path().apply { addOval(Rect(center = center + Offset(-dy, dx), radius = dotRadius)) },
             color = OneBudsColors.SpinnerBlue,
-            radius = dotRadius,
-            center = center + Offset(-dy, dx),
         )
-        drawCircle(
+        drawPath(
+            path = Path().apply { addOval(Rect(center = center + Offset(-dx, -dy), radius = dotRadius)) },
             color = OneBudsColors.SpinnerBlue,
-            radius = dotRadius,
-            center = center + Offset(-dx, -dy),
         )
-        drawCircle(
+        drawPath(
+            path = Path().apply { addOval(Rect(center = center + Offset(dy, -dx), radius = dotRadius)) },
             color = OneBudsColors.SpinnerGreen,
-            radius = dotRadius,
-            center = center + Offset(dy, -dx),
         )
     }
 }

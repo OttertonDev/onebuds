@@ -137,4 +137,15 @@ class BudsRequestsTest {
             assertEquals("no checksum drift", 0, decoder.checksumMismatches)
         }
     }
+
+    @Test
+    fun `eq preset mapping includes custom wire 7`() {
+        assertMessage(0x86, byteArrayOf(0x00), BudsRequests.eqPreset(EqPreset.NORMAL))
+        assertMessage(0x86, byteArrayOf(0x01), BudsRequests.eqPreset(EqPreset.BASS_BOOST))
+        assertMessage(0x86, byteArrayOf(0x02), BudsRequests.eqPreset(EqPreset.SOFT))
+        assertMessage(0x86, byteArrayOf(0x03), BudsRequests.eqPreset(EqPreset.DYNAMIC))
+        assertMessage(0x86, byteArrayOf(0x04), BudsRequests.eqPreset(EqPreset.CLEAR))
+        assertMessage(0x86, byteArrayOf(0x05), BudsRequests.eqPreset(EqPreset.TREBLE_BOOST))
+        assertMessage(0x86, byteArrayOf(0x07), BudsRequests.eqPreset(EqPreset.CUSTOM))
+    }
 }

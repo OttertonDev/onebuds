@@ -39,6 +39,15 @@ enum class LinkFailure {
     /** The socket could not be opened; the buds refused or were out of range. */
     SocketRefused,
 
+    /**
+     * The socket opened and the buds dropped it almost immediately.
+     *
+     * This matches the documented behaviour of a second manager session: the
+     * buds accept the link and then close it at once because another holder
+     * already owns the control channel.
+     */
+    Occupied,
+
     /** The socket was open and then the other end closed it. */
     SocketClosed,
 

@@ -2,6 +2,9 @@ package com.ottertondev.onebuds.wear
 
 import android.Manifest
 import android.os.Bundle
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,25 +25,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
 import androidx.wear.compose.material3.AppScaffold
+import com.ottertondev.onebuds.protocol.BudsStatus
+import com.ottertondev.onebuds.protocol.EqPreset
+import com.ottertondev.onebuds.protocol.NoiseMode
 import com.ottertondev.onebuds.transport.BudsLinkHolder
 import com.ottertondev.onebuds.transport.BudsLinkService
-import com.ottertondev.onebuds.wear.ui.ChangeDeviceScreen
-import com.ottertondev.onebuds.wear.ui.ConnectedScreen
+import com.ottertondev.onebuds.wear.ui.BudsAsleepScreen
+import com.ottertondev.onebuds.wear.ui.BudsChangeDeviceScreen
+import com.ottertondev.onebuds.wear.ui.BudsConnectedScreen
+import com.ottertondev.onebuds.wear.ui.BudsConnectingScreen
+import com.ottertondev.onebuds.wear.ui.BudsFailedScreen
+import com.ottertondev.onebuds.wear.ui.BudsNewDisconnectedScreen
+import com.ottertondev.onebuds.wear.ui.BudsOneBudNotice
+import com.ottertondev.onebuds.wear.ui.BudsSavedDisconnectedScreen
 import com.ottertondev.onebuds.wear.ui.ConnectionState
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
 import com.ottertondev.onebuds.wear.ui.FailureReason
-import com.ottertondev.onebuds.wear.ui.NewDisconnectedScreen
-import com.ottertondev.onebuds.wear.ui.SavedConnectingScreen
-import com.ottertondev.onebuds.wear.ui.SavedDisconnectedScreen
-import com.ottertondev.onebuds.wear.ui.SavedFailedScreen
+import com.ottertondev.onebuds.wear.ui.RotaryLevelInput
+import com.ottertondev.onebuds.wear.ui.placementPresentation
 import com.ottertondev.onebuds.wear.ui.theme.OneBudsTheme
 
 class MainActivity : ComponentActivity() {
@@ -57,6 +68,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContent {
             OneBudsTheme {
@@ -137,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val screenState = model.toScreenState()
+                val previewStatus = model.debugStatus.takeIf { model.debugPreview != null }
                 val isPickerOpen = screenState is ConnectionState.ChangeDevice ||
                     screenState is ConnectionState.ChangeDeviceConnecting
 
@@ -147,7 +161,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.cancel()
                 }
 
-                AppScaffold {
+                AppScaffold(timeText = {}) {
                     BasicSwipeToDismissBox(
                         onDismissed = viewModel::closeDevicePicker,
                         backgroundKey = model.activeDevice?.address ?: "saved",
@@ -162,22 +176,70 @@ class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                             ConnectionRoot(
                                 state = renderedState,
+                                status = previewStatus ?: model.status,
+                                eqPreset = model.eqPreset,
                                 onConnect = attemptConnect,
                                 onOpenBluetoothSettings = openSettings,
                                 onChangeDevice = viewModel::openDevicePicker,
                                 onSelectDevice = attemptSelectDevice,
+                                onSetNoiseMode = viewModel::setNoiseMode,
+                                onSetConversationDetection = viewModel::setConversationDetection,
+                                onSetEqPreset = viewModel::setEqPreset,
+                                onSetAncLevel = viewModel::setAncLevel,
+                                onSetAmbientVolume = viewModel::setAmbientVolume,
+                                onSetOneEarbudNoiseControl = viewModel::setOneEarbudNoiseControl,
+                                onSetAmbientDuringCalls = viewModel::setAmbientDuringCalls,
+                                onSetInEarDetectionForCalls = viewModel::setInEarDetectionForCalls,
                                 onDisconnect = viewModel::disconnect,
+                                onForgetDevice = viewModel::forgetDevice,
                             )
-                            // Hidden debug affordance: an invisible target over the
-                            // clock area steps through every screen. No visual trace.
-                            ClockScreenCycler(
-                                modifier = Modifier.align(Alignment.TopCenter),
-                                onClick = viewModel::cycleDebugPreview,
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .width(120.dp)
+                                    .height(48.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = viewModel::cycleDebugPreview,
+                                    ),
                             )
+                            val oneBudNotice = model.oneBudNotice
+                            if (oneBudNotice != null) {
+                                BudsOneBudNotice(
+                                    noticeId = oneBudNotice.shownAt,
+                                    onDismiss = viewModel::dismissOneBudNotice,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        hideSystemUi()
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL &&
+            !event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
+        ) {
+            val delta = -event.getAxisValue(MotionEvent.AXIS_SCROLL)
+            if (delta != 0f && RotaryLevelInput.dispatch(delta)) return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    private fun hideSystemUi() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
 }
@@ -185,31 +247,49 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ConnectionRoot(
     state: ConnectionState,
+    status: BudsStatus?,
+    eqPreset: EqPreset?,
     onConnect: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onChangeDevice: () -> Unit,
     onSelectDevice: (DeviceRecord) -> Unit,
+    onSetNoiseMode: (NoiseMode) -> Unit,
+    onSetConversationDetection: (Boolean) -> Unit,
+    onSetEqPreset: (EqPreset) -> Unit,
+    onSetAncLevel: (Int) -> Unit,
+    onSetAmbientVolume: (Int) -> Unit,
+    onSetOneEarbudNoiseControl: (Boolean) -> Unit,
+    onSetAmbientDuringCalls: (Boolean) -> Unit,
+    onSetInEarDetectionForCalls: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
+    onForgetDevice: () -> Unit,
 ) {
+    if (state is ConnectionState.Connected && placementPresentation(status).asleep) {
+        BudsAsleepScreen(
+            device = state.device,
+            onChangeDevice = onChangeDevice,
+        )
+        return
+    }
     when (state) {
         is ConnectionState.NewDisconnected ->
-            NewDisconnectedScreen(onOpenBluetoothSettings = onOpenBluetoothSettings)
+            BudsNewDisconnectedScreen(onOpenBluetoothSettings = onOpenBluetoothSettings)
 
         is ConnectionState.SavedDisconnected ->
-            SavedDisconnectedScreen(
+            BudsSavedDisconnectedScreen(
                 device = state.device,
                 onConnect = onConnect,
                 onChangeDevice = onChangeDevice,
             )
 
         is ConnectionState.SavedConnecting ->
-            SavedConnectingScreen(
+            BudsConnectingScreen(
                 device = state.device,
                 onChangeDevice = onChangeDevice,
             )
 
         is ConnectionState.SavedFailed ->
-            SavedFailedScreen(
+            BudsFailedScreen(
                 device = state.device,
                 reason = state.reason,
                 onRetry = onConnect,
@@ -218,7 +298,7 @@ private fun ConnectionRoot(
             )
 
         is ConnectionState.ChangeDevice ->
-            ChangeDeviceScreen(
+            BudsChangeDeviceScreen(
                 devices = state.devices,
                 lastUsed = state.lastUsed,
                 connectingTo = null,
@@ -226,7 +306,7 @@ private fun ConnectionRoot(
             )
 
         is ConnectionState.ChangeDeviceConnecting ->
-            ChangeDeviceScreen(
+            BudsChangeDeviceScreen(
                 devices = state.devices,
                 lastUsed = null,
                 connectingTo = state.connectingTo,
@@ -234,44 +314,21 @@ private fun ConnectionRoot(
             )
 
         is ConnectionState.Connected ->
-            ConnectedScreen(
+            BudsConnectedScreen(
                 device = state.device,
+                status = status,
+                eqPreset = eqPreset,
+                onSetNoiseMode = onSetNoiseMode,
+                onSetConversationDetection = onSetConversationDetection,
+                onSetEqPreset = onSetEqPreset,
+                onSetAncLevel = onSetAncLevel,
+                onSetAmbientVolume = onSetAmbientVolume,
+                onSetOneEarbudNoiseControl = onSetOneEarbudNoiseControl,
+                onSetAmbientDuringCalls = onSetAmbientDuringCalls,
+                onSetInEarDetectionForCalls = onSetInEarDetectionForCalls,
+                onChangeDevice = onChangeDevice,
                 onDisconnect = onDisconnect,
+                onForgetDevice = onForgetDevice,
             )
     }
-}
-
-/**
- * The invisible debug target: a transparent, unlabeled tap zone over the curved
- * `TimeText` at the top of the watch face. It draws nothing and has no content
- * description, so it leaves no trace for a user or a screenshot.
- *
- * An 800 ms floor between taps keeps an accidental double-tap from skipping two
- * screens.
- */
-@Composable
-private fun ClockScreenCycler(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    var lastTap by rememberSaveable { mutableStateOf(0L) }
-
-    Box(
-        modifier = modifier
-            .padding(top = 6.dp)
-            .width(120.dp)
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            // No ripple, hover or focus indication: the target must stay unseen.
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                val now = System.currentTimeMillis()
-                if (now - lastTap > 800L) {
-                    lastTap = now
-                    onClick()
-                }
-            },
-    )
 }

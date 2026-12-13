@@ -1,5 +1,8 @@
 package com.ottertondev.onebuds.wear.ui
 
+import com.ottertondev.onebuds.protocol.BudsStatus
+import com.ottertondev.onebuds.protocol.EqPreset
+import com.ottertondev.onebuds.transport.NoiseControlStatus
 import kotlinx.serialization.Serializable
 
 /**
@@ -14,7 +17,9 @@ data class DeviceRecord(
     val name: String,
     val modelName: String? = null,
     val lastUsedAtMillis: Long = 0L,
+    val hasConnected: Boolean = false,
 )
+
 
 /** Why the last attempt to reach the buds failed, in terms of what the user can do. */
 enum class FailureReason {
@@ -32,6 +37,12 @@ enum class FailureReason {
 
     /** Pairing exists but the buds refused or dropped the connection. */
     CouldNotReachBuds,
+
+    /**
+     * The link opened and was dropped immediately, which is how the buds evict
+     * a second manager session. Another app on this device is holding them.
+     */
+    BudsInUse,
 }
 
 /**
@@ -79,6 +90,9 @@ sealed interface ConnectionState {
     data class Connected(val device: DeviceRecord) : ConnectionState
 }
 
+/** A transient notice raised when a noise mode is set while only one bud is worn. */
+data class OneBudNotice(val shownAt: Long)
+
 /** What the user or the system is currently asking for. */
 sealed interface ConnectionIntent {
     data object Idle : ConnectionIntent
@@ -100,10 +114,32 @@ data class ConnectionModel(
     val intent: ConnectionIntent = ConnectionIntent.Idle,
     val pickerOpen: Boolean = false,
     /**
+     * The buds' last reported state, merged from partial payloads. Null until
+     * the buds answer, and while disconnected.
+     */
+    val status: BudsStatus? = null,
+    /**
+     * Confirmation state of the last noise-control request: pending until a
+     * fresh status reports the requested mode.
+     */
+    val noiseControl: NoiseControlStatus = NoiseControlStatus.Idle,
+    /** Locally selected preset; EQ is write-only and not reported back. */
+    val eqPreset: EqPreset? = null,
+    /**
      * Debug preview: when set, the screen is forced to this state regardless of
      * the real model. Used by the hidden clock-screen cycler; null in normal use.
      */
     val debugPreview: ConnectionState? = null,
+    /**
+     * Debug status for the hidden placement previews. Never a substitute for a
+     * live frame outside the preview, and never persisted.
+     */
+    val debugStatus: BudsStatus? = null,
+    /**
+     * The one-bud ANC warning raised by the last noise-mode action. Cleared by
+     * a live both-worn status, a confirmed mode, or the toast timer.
+     */
+    val oneBudNotice: OneBudNotice? = null,
 ) {
 
     /** Most recently used first, so the picker puts the likely choice on top. */
