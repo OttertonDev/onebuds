@@ -20,3 +20,13 @@ HANDOFF.md
 
 # Local agent tooling state
 .commandcode/
+
+# Local logs, AI-generated reports and prompt notes
+*.log
+*-report.md
+*PROMPT.md
+emu-check*/
+
+# Gradle daemon jvm config
+gradle/gradle-daemon-jvm.properties
+
