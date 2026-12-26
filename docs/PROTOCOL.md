@@ -119,10 +119,17 @@ Case `0` is also unknown. A 60-byte Buds3 FE capture reads 100/98/73 at offsets
 2/3/7. Case battery is only reported when a placement nibble says a bud is in
 the case; otherwise the case value is not meaningful and is reported unknown.
 
-Charging is not parsed by v0.1. BudBuddy reads a size-dependent charging byte at
-offset 42 (62-byte payload), 43 (44/64-byte), 36 (37/41-byte), and 43 as a
-fallback for payloads of at least 44 bytes; the bits are 1/16 for left, 2/4 for
-right and 1/2 for case.
+Charging follows BudBuddy's `BudsPacketParser.kt`. The 0x61 charging byte is
+size-dependent: offset 42 for a 62-byte payload, 43 for 44/64-byte, 36 for
+37/41-byte, and 43 as the fallback for payloads of at least 44 bytes. The loaded
+bits are `0x01`/`0x10` for the left bud, `0x02`/`0x04` for the right bud and
+`0x01`/`0x02` for the case. Left/right charging is only true when that bud's
+placement nibble is `3` (case) or `4` (closed case); case charging is true when
+a bud is in the case and the case bits are set. If the payload has no charging
+byte the charging fields are `null` (unknown). Charging is live state: it is not
+persisted, and `BudsStatus.merge` takes the charging fields from the newest
+update, so an absent or stale charging byte clears the glyph rather than keeping
+an old `true`.
 
 ## Status payload (id `0x60`), legacy offsets
 
@@ -138,8 +145,9 @@ the payload is longer than 6 bytes.
 | 6 | case battery percent |
 | 7 | charging flags — not battery |
 
-The same 0..100 range check and in-case rule as `0x61` apply. Charging bits at
-offset 7 are not parsed by v0.1.
+The same 0..100 range check and in-case rule as `0x61` apply. Charging is at
+payload offset 7 when the payload is longer than 7 bytes, using the same bit
+rules as `0x61`.
 
 Placement byte, shared by `0x60` and `0x61`:
 

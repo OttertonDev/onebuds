@@ -16,7 +16,12 @@ data class BudsCapabilities(
     val supportsEqPresets: Boolean,
     val ancLevels: IntRange?,
     val ambientLevels: IntRange?,
+    val customEqLayout: CustomEqLayout? = null,
 ) {
+    /** Confirmed custom EQ band layout, or null when the editor must be hidden. */
+    val customEqEditor: CustomEqLayout?
+        get() = customEqLayout?.takeIf { supportsCustomEqualizer }
+
     /** Mode pills to render, in the order the controller shows them. */
     val noiseModes: List<NoiseMode> = buildList {
         add(NoiseMode.OFF)
@@ -33,18 +38,23 @@ data class BudsCapabilities(
  * intentionally pill-only. The remaining values follow the conservative
  * BudBuddy table as direction and are not hardware-verified here.
  *
+ * Confirmed custom EQ support is limited to Buds3 FE, Buds3 Pro and Buds4 Pro;
+ * the confirmed 9-band 63 Hz..16 kHz layout (-10..+10) comes from BudBuddy's
+ * single global table. Buds3/Buds4 base rows are not in the confirmed set, so
+ * their editor stays hidden.
+ *
  * Unknown is deliberately more conservative than BudBuddy's unknown row:
  * no Adaptive, no conversation detection, no custom EQ and no level sliders.
  */
 enum class BudsModel(val capabilities: BudsCapabilities) {
-    BUDS3_FE(BudsCapabilities(false, false, true, true, 0..4, 0..4)),
+    BUDS3_FE(BudsCapabilities(false, false, true, true, 0..4, 0..4, ConfirmedCustomEqLayout)),
     BUDS_FE(BudsCapabilities(false, false, false, false, null, null)),
-    BUDS3_PRO(BudsCapabilities(true, true, true, true, 0..4, 0..2)),
-    BUDS4_PRO(BudsCapabilities(true, true, true, true, 0..4, 0..4)),
+    BUDS3_PRO(BudsCapabilities(true, true, true, true, 0..4, 0..2, ConfirmedCustomEqLayout)),
+    BUDS4_PRO(BudsCapabilities(true, true, true, true, 0..4, 0..4, ConfirmedCustomEqLayout)),
     BUDS2_PRO(BudsCapabilities(false, true, false, true, null, 0..2)),
     BUDS2(BudsCapabilities(false, false, false, true, null, 0..2)),
-    BUDS3(BudsCapabilities(false, false, true, true, null, null)),
-    BUDS4(BudsCapabilities(false, false, true, true, null, null)),
+    BUDS3(BudsCapabilities(false, false, false, true, null, null)),
+    BUDS4(BudsCapabilities(false, false, false, true, null, null)),
     UNKNOWN(BudsCapabilities(false, false, false, false, null, null)),
     ;
     companion object {

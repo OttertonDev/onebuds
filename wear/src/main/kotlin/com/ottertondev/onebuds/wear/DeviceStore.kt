@@ -31,6 +31,7 @@ data class StoredDevices(
     val activeAddress: String? = null,
     val lastStatus: StoredBudsState? = null,
     val eqPresetWire: Int? = null,
+    val customEqBands: List<Int> = emptyList(),
 )
 
 class InMemoryDeviceStore(initial: StoredDevices = StoredDevices()) : DeviceStore {

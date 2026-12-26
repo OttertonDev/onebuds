@@ -30,7 +30,7 @@ class PlacementRulesTest {
     }
 
     @Test
-    fun `a bud in the open case is dimmed and wears the case icon`() {
+    fun `a bud in the open case keeps its bud icon`() {
         val status = BudsStatus(
             leftBattery = 57,
             rightBattery = 22,
@@ -43,11 +43,33 @@ class PlacementRulesTest {
 
         assertEquals(3, gauges.size)
         val left = gauges.first { it.side == BatteryGaugeSide.LEFT }
-        assertTrue(left.dimmed)
-        assertTrue(left.usesCaseIcon)
+        assertFalse(left.usesCaseIcon)
         assertEquals(57, left.percent)
-        assertFalse(gauges.first { it.side == BatteryGaugeSide.RIGHT }.dimmed)
-        assertEquals(BatteryGaugeSide.CASE, gauges.last().side)
+        val right = gauges.first { it.side == BatteryGaugeSide.RIGHT }
+        assertFalse(right.usesCaseIcon)
+        val case = gauges.last()
+        assertEquals(BatteryGaugeSide.CASE, case.side)
+        assertTrue(case.usesCaseIcon)
+    }
+    @Test
+    fun `both buds in the open case keep their bud icons and only the case uses the case icon`() {
+        val status = BudsStatus(
+            leftBattery = 57,
+            rightBattery = 22,
+            caseBattery = 86,
+            leftPlacement = BudsPlacement.CASE,
+            rightPlacement = BudsPlacement.CASE,
+        )
+
+        val gauges = batteryGauges(status)
+
+        assertEquals(
+            listOf(BatteryGaugeSide.LEFT, BatteryGaugeSide.RIGHT, BatteryGaugeSide.CASE),
+            gauges.map { it.side },
+        )
+        assertFalse(gauges.first { it.side == BatteryGaugeSide.LEFT }.usesCaseIcon)
+        assertFalse(gauges.first { it.side == BatteryGaugeSide.RIGHT }.usesCaseIcon)
+        assertTrue(gauges.first { it.side == BatteryGaugeSide.CASE }.usesCaseIcon)
     }
     @Test
     fun `worn or disconnected buds are normal and hide the case battery`() {
@@ -66,7 +88,6 @@ class PlacementRulesTest {
             listOf(BatteryGaugeSide.LEFT, BatteryGaugeSide.RIGHT),
             gauges.map { it.side },
         )
-        assertFalse(gauges.any { it.dimmed })
     }
 
     @Test
@@ -79,17 +100,15 @@ class PlacementRulesTest {
         val gauges = batteryGauges(status)
 
         assertEquals(2, gauges.size)
-        assertFalse(gauges.any { it.dimmed })
         assertFalse(gauges.any { it.side == BatteryGaugeSide.CASE })
     }
 
     @Test
-    fun `missing or unknown placement shows everything and dims nothing`() {
+    fun `missing or unknown placement shows everything`() {
         val missing = batteryGauges(
             BudsStatus(leftBattery = 57, rightBattery = 22, caseBattery = 86),
         )
         assertEquals(3, missing.size)
-        assertFalse(missing.any { it.dimmed })
 
         val unknown = batteryGauges(
             BudsStatus(
@@ -101,7 +120,6 @@ class PlacementRulesTest {
             ),
         )
         assertEquals(3, unknown.size)
-        assertFalse(unknown.any { it.dimmed })
     }
     @Test
     fun `both buds in the closed case is the asleep presentation`() {

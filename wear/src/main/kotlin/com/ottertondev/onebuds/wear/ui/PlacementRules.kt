@@ -5,11 +5,8 @@ import com.ottertondev.onebuds.protocol.BudsStatus
 
 /** How one bud's battery gauge is drawn for the current placement. */
 internal enum class BudVisibility {
-    /** Worn, out of the case, disconnected or unknown: draw normally. */
+    /** Worn, out of the case, in the open case, disconnected or unknown: draw normally. */
     NORMAL,
-
-    /** In the open case: draw dimmed with the case icon. */
-    DIMMED_IN_CASE,
 
     /** In the closed case: do not draw the bud at all. */
     HIDDEN,
@@ -20,8 +17,8 @@ internal enum class BatteryGaugeSide { LEFT, RIGHT, CASE }
 internal data class BatteryGaugeSpec(
     val side: BatteryGaugeSide,
     val percent: Int?,
-    val dimmed: Boolean,
     val usesCaseIcon: Boolean,
+    val charging: Boolean = false,
 )
 
 internal data class PlacementPresentation(
@@ -35,7 +32,7 @@ internal data class PlacementPresentation(
  * Turns the parsed placement nibbles into the watch's display rules:
  *
  * - a bud in the closed case is hidden entirely;
- * - a bud in the open case is dimmed and gets the case icon;
+ * - a bud in the open case keeps its left/right bud icon at full opacity;
  * - worn, idle (out) and disconnected buds are normal;
  * - the case battery is only shown while the case is open or a bud is inside;
  * - both buds in the closed case is the asleep state, not the full controller;
@@ -68,30 +65,29 @@ internal fun batteryGauges(status: BudsStatus?): List<BatteryGaugeSpec> {
         gauges += BatteryGaugeSpec(
             side = BatteryGaugeSide.LEFT,
             percent = status?.leftBattery,
-            dimmed = presentation.left == BudVisibility.DIMMED_IN_CASE,
-            usesCaseIcon = presentation.left == BudVisibility.DIMMED_IN_CASE,
+            usesCaseIcon = false,
+            charging = status?.leftCharging == true,
         )
     }
     if (presentation.right != BudVisibility.HIDDEN) {
         gauges += BatteryGaugeSpec(
             side = BatteryGaugeSide.RIGHT,
             percent = status?.rightBattery,
-            dimmed = presentation.right == BudVisibility.DIMMED_IN_CASE,
-            usesCaseIcon = presentation.right == BudVisibility.DIMMED_IN_CASE,
+            usesCaseIcon = false,
+            charging = status?.rightCharging == true,
         )
     }
     if (presentation.showCaseBattery) {
         gauges += BatteryGaugeSpec(
             side = BatteryGaugeSide.CASE,
             percent = status?.caseBattery,
-            dimmed = false,
             usesCaseIcon = true,
+            charging = status?.caseCharging == true,
         )
     }
     return gauges
 }
 private fun visibilityOf(placement: BudsPlacement?): BudVisibility = when (placement) {
-    BudsPlacement.CASE -> BudVisibility.DIMMED_IN_CASE
     BudsPlacement.CLOSED_CASE -> BudVisibility.HIDDEN
     else -> BudVisibility.NORMAL
 }

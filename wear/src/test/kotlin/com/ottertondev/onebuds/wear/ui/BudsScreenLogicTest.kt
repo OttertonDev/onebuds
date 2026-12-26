@@ -1,5 +1,6 @@
 package com.ottertondev.onebuds.wear.ui
 
+import androidx.activity.BackEventCompat
 import com.ottertondev.onebuds.protocol.NoiseMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -116,4 +117,27 @@ class BudsScreenLogicTest {
         assertEquals(4, levelForArcFraction(1f, 0..4))
         assertEquals(1, levelForArcFraction(0.5f, 0..2))
     }
+    @Test
+    fun sheetEasedClampsToZeroAndOne() {
+        assertEquals(0f, sheetEased(-0.5f), 0.0001f)
+        assertEquals(1f, sheetEased(1.5f), 0.0001f)
+        assertEquals(0f, sheetEased(0f), 0.0001f)
+        assertEquals(1f, sheetEased(1f), 0.0001f)
+    }
+
+    @Test
+    fun sheetScaleAndAlphaShareTheEnterCurve() {
+        assertEquals(SheetEnterScale, sheetLerp(SheetEnterScale, 1f, sheetEased(0f)), 0.0001f)
+        assertEquals(1f, sheetLerp(SheetEnterScale, 1f, sheetEased(1f)), 0.0001f)
+        assertEquals(0f, sheetLerp(0f, 1f, sheetEased(0f)), 0.0001f)
+        assertEquals(1f, sheetLerp(0f, 1f, sheetEased(1f)), 0.0001f)
+    }
+
+    @Test
+    fun rightEdgeBackProgressIsInvertedForLeftwardSheet() {
+        assertEquals(0.25f, backProgress(BackEventCompat(0f, 0f, 0.75f, BackEventCompat.EDGE_RIGHT)), 0.0001f)
+        assertEquals(0.75f, backProgress(BackEventCompat(0f, 0f, 0.75f, BackEventCompat.EDGE_LEFT)), 0.0001f)
+        assertEquals(0.75f, backProgress(BackEventCompat(0f, 0f, 0.75f, BackEventCompat.EDGE_NONE)), 0.0001f)
+    }
+
 }

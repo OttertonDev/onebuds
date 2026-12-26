@@ -607,6 +607,18 @@ class WearViewModelLinkTest {
         assertEquals(BudsPlacement.CLOSED_CASE, vm.model.value.debugStatus?.leftPlacement)
         assertEquals(BudsPlacement.CLOSED_CASE, vm.model.value.debugStatus?.rightPlacement)
 
+        vm.cycleDebugPreview()
+        assertEquals(BudsPlacement.CASE, vm.model.value.debugStatus?.leftPlacement)
+        assertEquals(BudsPlacement.CASE, vm.model.value.debugStatus?.rightPlacement)
+        assertEquals(false, vm.model.value.debugStatus?.leftCharging)
+        assertEquals(true, vm.model.value.debugStatus?.rightCharging)
+        assertEquals(true, vm.model.value.debugStatus?.caseCharging)
+
+        vm.cycleDebugPreview()
+        assertEquals(BudsPlacement.CASE, vm.model.value.debugStatus?.leftPlacement)
+        assertEquals(false, vm.model.value.debugStatus?.rightCharging)
+        assertEquals(false, vm.model.value.debugStatus?.caseCharging)
+
         // The next tap clears both overrides and returns to the real model.
         vm.cycleDebugPreview()
         assertNull(vm.model.value.debugPreview)

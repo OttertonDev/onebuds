@@ -29,6 +29,7 @@ import com.ottertondev.onebuds.wear.ui.ConnectionState
 import com.ottertondev.onebuds.wear.ui.DeviceRecord
 import com.ottertondev.onebuds.wear.ui.FailureReason
 import com.ottertondev.onebuds.wear.ui.OneBudNotice
+import com.ottertondev.onebuds.wear.ui.ConfirmedCustomEqLayout
 import com.ottertondev.onebuds.wear.ui.placementPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -109,10 +110,15 @@ class WearViewModel(
                 if (status != null) {
                     val live = source.state.value == BudsLinkState.Connected
                     if (live) markLiveStatus()
+                    val incoming = if (live) status else status.copy(
+                        leftCharging = null,
+                        rightCharging = null,
+                        caseCharging = null,
+                    )
                     val hadNotice = _model.value.oneBudNotice != null
-                    val bothWorn = placementPresentation(status).bothWorn
+                    val bothWorn = placementPresentation(incoming).bothWorn
                     _model.update { current ->
-                        val merged = current.status?.merge(status) ?: status
+                        val merged = current.status?.merge(incoming) ?: incoming
                         val pendingMode = (current.noiseControl as? NoiseControlStatus.Pending)?.mode
                         current.copy(
                             status = if (pendingMode != null) merged.copy(noiseMode = pendingMode) else merged,
@@ -165,6 +171,7 @@ class WearViewModel(
         // The hidden placement previews are static demo states; a link event
         // must not kick them back to the real screen mid-capture.
         if (_model.value.debugStatus != null) return
+        clearCharging()
         when (linkState) {
             BudsLinkState.Idle -> {
                 stopConnectWatchdog()
@@ -211,6 +218,26 @@ class WearViewModel(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /** Charging is live state: any link transition or disconnect clears it. */
+    private fun clearCharging() {
+        _model.update { current ->
+            val status = current.status ?: return@update current
+            if (status.leftCharging == null && status.rightCharging == null &&
+                status.caseCharging == null
+            ) {
+                current
+            } else {
+                current.copy(
+                    status = status.copy(
+                        leftCharging = null,
+                        rightCharging = null,
+                        caseCharging = null,
+                    ),
+                )
             }
         }
     }
@@ -325,6 +352,7 @@ class WearViewModel(
             intent = ConnectionIntent.Idle,
             status = restoredStatus,
             eqPreset = restoredEq,
+            customEqBands = ConfirmedCustomEqLayout.normalize(saved.customEqBands),
         )
     }
 
@@ -464,6 +492,7 @@ class WearViewModel(
 
     fun cancel() {
         val stay = liveStatusSeen
+        clearCharging()
         stopConnectWatchdog()
         pendingControls.clear()
         keepControllerVisible = false
@@ -479,6 +508,7 @@ class WearViewModel(
     /** Leave the link open. The link publishes `Idle`, which resets the intent. */
     fun disconnect() {
         val stay = liveStatusSeen
+        clearCharging()
         stopConnectWatchdog()
         pendingControls.clear()
         keepControllerVisible = false
@@ -515,6 +545,7 @@ class WearViewModel(
                 status = null,
                 noiseControl = NoiseControlStatus.Idle,
                 eqPreset = null,
+                customEqBands = ConfirmedCustomEqLayout.flat(),
                 debugPreview = null,
             )
         }
@@ -653,10 +684,45 @@ class WearViewModel(
      * updates the local selection only and never claims confirmation.
      */
     fun setEqPreset(preset: EqPreset) {
-        if (currentCapabilities()?.supportsEqPresets != true) return
+        val capabilities = currentCapabilities() ?: return
+        if (!capabilities.supportsEqPresets) return
+        if (preset == EqPreset.CUSTOM && capabilities.customEqEditor == null) return
         _model.update { it.copy(eqPreset = preset) }
         persist()
-        sendOrReconnect { link -> LinkBudsCommandSink(link).setEqPreset(preset) }
+        if (preset == EqPreset.CUSTOM) {
+            val bands = _model.value.customEqBands
+            sendOrReconnect { link ->
+                val sink = LinkBudsCommandSink(link)
+                sink.setCustomEq(bands)
+                sink.setEqPreset(EqPreset.CUSTOM)
+            }
+        } else {
+            sendOrReconnect { link -> LinkBudsCommandSink(link).setEqPreset(preset) }
+        }
+    }
+
+    /**
+     * Save the custom EQ table as the custom preset (wire byte 7). Bands are
+     * clamped to the confirmed layout, applied locally at once and sent
+     * fire-and-forget like the other EQ controls.
+     */
+    fun setCustomEqBands(bands: List<Int>) {
+        if (currentCapabilities()?.customEqEditor == null) return
+        val normalized = ConfirmedCustomEqLayout.normalize(bands)
+        val current = _model.value
+        if (normalized == current.customEqBands && current.eqPreset == EqPreset.CUSTOM) return
+        _model.update {
+            it.copy(
+                customEqBands = normalized,
+                eqPreset = EqPreset.CUSTOM,
+            )
+        }
+        persist()
+        sendOrReconnect { link ->
+            val sink = LinkBudsCommandSink(link)
+            sink.setCustomEq(normalized)
+            sink.setEqPreset(EqPreset.CUSTOM)
+        }
     }
 
     private fun currentCapabilities(): BudsCapabilities? {
@@ -704,7 +770,8 @@ class WearViewModel(
 
     /**
      * Placement demo statuses for the hidden preview cycler, in screenshot
-     * order: one bud worn, open case, closed case hidden, both closed asleep.
+     * order: one bud worn, open case, closed case hidden, both closed asleep,
+     * charging true (right + case), charging false.
      */
     private fun nextPlacementDemo(current: BudsStatus?): BudsStatus? = when {
         current == null -> BudsStatus(
@@ -723,7 +790,8 @@ class WearViewModel(
             rightPlacement = BudsPlacement.IDLE,
             noiseMode = NoiseMode.OFF,
         )
-        current.leftPlacement == BudsPlacement.CASE -> BudsStatus(
+        current.leftPlacement == BudsPlacement.CASE &&
+            current.rightPlacement == BudsPlacement.IDLE -> BudsStatus(
             leftBattery = 57,
             rightBattery = 22,
             caseBattery = 86,
@@ -740,10 +808,36 @@ class WearViewModel(
             rightPlacement = BudsPlacement.CLOSED_CASE,
             noiseMode = NoiseMode.OFF,
         )
+        current.leftPlacement == BudsPlacement.CLOSED_CASE &&
+            current.rightPlacement == BudsPlacement.CLOSED_CASE -> BudsStatus(
+            leftBattery = 57,
+            rightBattery = 22,
+            caseBattery = 86,
+            leftPlacement = BudsPlacement.CASE,
+            rightPlacement = BudsPlacement.CASE,
+            leftCharging = false,
+            rightCharging = true,
+            caseCharging = true,
+            noiseMode = NoiseMode.OFF,
+        )
+        current.leftPlacement == BudsPlacement.CASE &&
+            current.rightPlacement == BudsPlacement.CASE &&
+            current.rightCharging == true -> BudsStatus(
+            leftBattery = 57,
+            rightBattery = 22,
+            caseBattery = 86,
+            leftPlacement = BudsPlacement.CASE,
+            rightPlacement = BudsPlacement.CASE,
+            leftCharging = false,
+            rightCharging = false,
+            caseCharging = false,
+            noiseMode = NoiseMode.OFF,
+        )
         else -> null
     }
 
     fun reportFailure(reason: FailureReason) {
+        clearCharging()
         if (liveStatusSeen) {
             _model.update { it.copy(intent = ConnectionIntent.Connected, debugPreview = null) }
         } else {
@@ -768,6 +862,7 @@ class WearViewModel(
                 debugPreview = null,
                 status = if (switchingDevice) null else it.status,
                 eqPreset = if (switchingDevice) null else it.eqPreset,
+                customEqBands = if (switchingDevice) ConfirmedCustomEqLayout.flat() else it.customEqBands,
                 intent = if (!switchingDevice && liveStatusSeen) {
                     it.intent
                 } else {
@@ -789,6 +884,7 @@ class WearViewModel(
                 activeAddress = state.activeDevice?.address,
                 lastStatus = state.status?.toStoredBudsState(),
                 eqPresetWire = state.eqPreset?.wire,
+                customEqBands = state.customEqBands,
             ),
         )
     }

@@ -2,13 +2,20 @@ package com.ottertondev.onebuds.wear.ui
 
 import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +32,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -39,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,6 +78,7 @@ import com.ottertondev.onebuds.wear.ui.theme.OneBudsColors
 import com.ottertondev.onebuds.wear.ui.theme.OneUiSansFontFamily
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -507,9 +515,11 @@ fun BudsConnectedScreen(
     device: DeviceRecord,
     status: BudsStatus?,
     eqPreset: EqPreset?,
+    customEqBands: List<Int>,
     onSetNoiseMode: (NoiseMode) -> Unit,
     onSetConversationDetection: (Boolean) -> Unit,
     onSetEqPreset: (EqPreset) -> Unit,
+    onSetCustomEqBands: (List<Int>) -> Unit,
     onSetAncLevel: (Int) -> Unit,
     onSetAmbientVolume: (Int) -> Unit,
     onSetOneEarbudNoiseControl: (Boolean) -> Unit,
@@ -521,6 +531,7 @@ fun BudsConnectedScreen(
 ) {
     val capabilities = BudsModel.from(device).capabilities
     var openLevel by rememberSaveable { mutableStateOf<LevelKind?>(null) }
+    var openEqEditor by rememberSaveable { mutableStateOf(false) }
     var oneEarbud by rememberSaveable { mutableStateOf(true) }
     var ambientDuringCalls by rememberSaveable { mutableStateOf(true) }
     var inEarCalls by rememberSaveable { mutableStateOf(true) }
@@ -528,29 +539,42 @@ fun BudsConnectedScreen(
     val homeScroll = rememberScrollState()
     val homeFocus = remember { FocusRequester() }
     val homeRotary = RotaryScrollableDefaults.behavior(homeScroll)
-    LaunchedEffect(openLevel) { if (openLevel == null) homeFocus.requestFocus() }
+    LaunchedEffect(openLevel, openEqEditor) {
+        if (openLevel == null && !openEqEditor) homeFocus.requestFocus()
+    }
 
     val levelKind = openLevel
-    if (levelKind != null) {
-        val levelRange = when (levelKind) {
+    val levelRange = levelKind?.let {
+        when (it) {
             LevelKind.ANC -> capabilities.ancLevels
             LevelKind.AMBIENT -> capabilities.ambientLevels
         }
-        if (levelRange != null) {
-            val level = when (levelKind) {
-                LevelKind.ANC -> status?.ancLevel
-                LevelKind.AMBIENT -> status?.ambientVolume
-            }
-            BudsLevelScreen(
-                kind = levelKind,
-                level = level,
-                range = levelRange,
+    }
+    val showLevel = levelKind != null && levelRange != null
+    val showEqEditor = openEqEditor && capabilities.customEqEditor != null
+    val sheetVisible = showLevel || showEqEditor
+
+    SubscreenSheet(
+        visible = sheetVisible,
+        onDismiss = {
+            if (showEqEditor) openEqEditor = false else openLevel = null
+        },
+    ) {
+        when {
+            showLevel -> BudsLevelScreen(
+                kind = levelKind!!,
+                level = if (levelKind == LevelKind.ANC) status?.ancLevel else status?.ambientVolume,
+                range = levelRange!!,
                 onLevelChange = {
                     if (levelKind == LevelKind.ANC) onSetAncLevel(it) else onSetAmbientVolume(it)
                 },
                 onDismiss = { openLevel = null },
             )
-            return
+            showEqEditor -> BudsCustomEqScreen(
+                bands = customEqBands,
+                onBandsChange = onSetCustomEqBands,
+                onDismiss = { openEqEditor = false },
+            )
         }
     }
     BudsScreenScaffold {
@@ -624,7 +648,20 @@ fun BudsConnectedScreen(
             if (capabilities.supportsEqPresets) {
                 SectionTitle("Equalizer")
                 Spacer(Modifier.height(9.dp))
-                EqCard(current = eqPreset, onSelect = onSetEqPreset)
+                val presets = if (capabilities.customEqEditor != null) {
+                    EqPresets + EqPreset.CUSTOM
+                } else {
+                    EqPresets
+                }
+                EqCard(
+                    current = eqPreset,
+                    presets = presets,
+                    onSelect = onSetEqPreset,
+                    onOpenCustom = {
+                        if (eqPreset != EqPreset.CUSTOM) onSetEqPreset(EqPreset.CUSTOM)
+                        openEqEditor = true
+                    },
+                )
                 Spacer(Modifier.height(24.dp))
             }
             SectionTitle("More settings")
@@ -692,12 +729,15 @@ private fun BatteryRow(status: BudsStatus?) {
 @Composable
 private fun BatteryGauge(gauge: BatteryGaugeSpec) {
     Column(
-        modifier = if (gauge.dimmed) Modifier.alpha(0.45f) else Modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.width(51.35.dp).height(44.5.dp)) {
             Canvas(Modifier.fillMaxSize()) {
-                drawBatteryGauge(percent = gauge.percent, side = gauge.side)
+                drawBatteryGauge(
+                    percent = gauge.percent,
+                    side = gauge.side,
+                    charging = gauge.charging,
+                )
             }
             Icon(
                 painter = painterResource(
@@ -712,18 +752,31 @@ private fun BatteryGauge(gauge: BatteryGaugeSpec) {
                 modifier = Modifier.align(Alignment.Center).size(51.35.dp, 35.1.dp),
             )
         }
-        Text(
-            fontFamily = OneUiSansFontFamily,
-            text = when (gauge.side) {
-                BatteryGaugeSide.CASE -> batteryArcValue(gauge.percent, isCase = true)
-                else -> "${batteryLabel(gauge.side)} \u00B7 ${batteryArcValue(gauge.percent)}"
-            },
-            fontSize = 14.sp,
-            lineHeight = 17.sp,
-            color = OneBudsColors.TextPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (gauge.charging) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_charging),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            Text(
+                fontFamily = OneUiSansFontFamily,
+                text = when (gauge.side) {
+                    BatteryGaugeSide.CASE -> batteryArcValue(gauge.percent, isCase = true)
+                    else -> "${batteryLabel(gauge.side)} \u00B7 ${batteryArcValue(gauge.percent)}"
+                },
+                fontSize = 14.sp,
+                lineHeight = 17.sp,
+                color = OneBudsColors.TextPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -746,7 +799,11 @@ private fun batteryIconRes(side: BatteryGaugeSide): Int = when (side) {
     BatteryGaugeSide.RIGHT -> R.drawable.ic_battery_buds_right
     BatteryGaugeSide.CASE -> R.drawable.ic_battery_buds_case
 }
-private fun DrawScope.drawBatteryGauge(percent: Int?, side: BatteryGaugeSide) {
+private fun DrawScope.drawBatteryGauge(
+    percent: Int?,
+    side: BatteryGaugeSide,
+    charging: Boolean = false,
+) {
     val stroke = 5.85.dp.toPx()
     val radiusX = 19.2628.dp.toPx()
     val radiusY = 19.2628.dp.toPx()
@@ -766,11 +823,15 @@ private fun DrawScope.drawBatteryGauge(percent: Int?, side: BatteryGaugeSide) {
     if (fraction > 0f) {
         drawPath(
             path = Path().apply { arcTo(arcRect, 135f, 270f * fraction, forceMoveTo = true) },
-            color = Color.White,
+            color = batteryRingColor(charging),
             style = Stroke(width = stroke, cap = StrokeCap.Round),
         )
     }
 }
+
+internal fun batteryRingColor(charging: Boolean): Color =
+    if (charging) OneBudsColors.ChargingGreen else Color.White
+
 @Composable
 private fun NoiseSlider(
     modes: List<NoiseMode>,
@@ -1002,7 +1063,12 @@ private val EqPresets = listOf(
 )
 
 @Composable
-private fun EqCard(current: EqPreset?, onSelect: (EqPreset) -> Unit) {
+private fun EqCard(
+    current: EqPreset?,
+    presets: List<EqPreset>,
+    onSelect: (EqPreset) -> Unit,
+    onOpenCustom: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .widthIn(max = 195.dp)
@@ -1010,12 +1076,14 @@ private fun EqCard(current: EqPreset?, onSelect: (EqPreset) -> Unit) {
             .clip(RoundedCornerShape(28.dp))
             .background(OneBudsColors.SurfaceCard),
     ) {
-        EqPresets.forEachIndexed { index, preset ->
+        presets.forEachIndexed { index, preset ->
             Box(Modifier.fillMaxWidth().height(58.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable(role = Role.RadioButton) { onSelect(preset) }
+                        .clickable(role = Role.RadioButton) {
+                            if (preset == EqPreset.CUSTOM) onOpenCustom() else onSelect(preset)
+                        }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1029,7 +1097,7 @@ private fun EqCard(current: EqPreset?, onSelect: (EqPreset) -> Unit) {
                         color = OneBudsColors.TextPrimary,
                     )
                 }
-                if (index != EqPresets.lastIndex) {
+                if (index != presets.lastIndex) {
                     Box(
                         Modifier
                             .align(Alignment.BottomStart)
@@ -1197,9 +1265,117 @@ fun BudsOneBudNotice(
     }
 }
 
+/**
+ * Sheet transition for the connected-screen subscreens (ANC level, Ambient
+ * level, custom EQ). The sheet overlays the still-composed home screen:
+ * entering animates in with the Wear slide/scale/fade sheet motion, and back
+ * dismisses it with Android predictive back where the platform reports
+ * progress (exit motion on a plain button back). Gesture progress is read
+ * only inside the graphicsLayer block, so a swipe-back frame updates the
+ * layer transform without recomposing home or sheet content.
+ */
+@Composable
+private fun SubscreenSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val progress = remember { Animatable(0f) }
+    var composed by remember { mutableStateOf(visible) }
+    val dismiss = rememberUpdatedState(onDismiss)
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            composed = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = SubscreenEnterDurationMillis,
+                    easing = SubscreenEnterEasing,
+                ),
+            )
+        }
+    }
+    PredictiveBackHandler(enabled = visible) { events ->
+        try {
+            events.collect { event -> progress.snapTo(backProgress(event)) }
+            dismiss.value()
+        } catch (cancelled: CancellationException) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+            throw cancelled
+        }
+    }
+    if (composed) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    val scaleP = sheetEased(p / SheetScalePortion)
+                    val alphaP = sheetEased(p / SheetFadePortion)
+                    val scale = sheetLerp(SheetEnterScale, 1f, scaleP)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = sheetLerp(0f, 1f, alphaP)
+                    translationX = size.width * (1f - sheetEased(p)) / SheetSlideDivisor
+                    clip = true
+                    shape = CircleShape
+                },
+        ) {
+            content()
+        }
+
+        LaunchedEffect(visible, composed) {
+            if (!visible) {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = SubscreenExitDurationMillis,
+                        easing = FastOutLinearInEasing,
+                    ),
+                )
+                composed = false
+            }
+        }
+    }
+}
+/** Commit-only predictive back: used where there is no sheet to drag. */
+@Composable
+private fun CommitOnlyBack(untilCommit: () -> Unit) {
+    val commit = rememberUpdatedState(untilCommit)
+    PredictiveBackHandler { events ->
+        events.collect { }
+        commit.value()
+    }
+}
+
+internal fun backProgress(event: BackEventCompat): Float =
+    if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) 1f - event.progress else event.progress
+
+internal fun sheetEased(fraction: Float): Float =
+    SubscreenEnterEasing.transform(fraction.coerceIn(0f, 1f))
+
+internal fun sheetLerp(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
+
+internal const val SubscreenEnterDurationMillis = 300
+internal const val SubscreenExitDurationMillis = 200
+internal const val SheetEnterScale = 0.75f
+internal const val SheetScalePortion = 0.75f
+internal const val SheetFadePortion = 0.25f
+internal const val SheetSlideDivisor = 2f
+internal val SubscreenEnterEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+internal val SubscreenExitEasing = FastOutSlowInEasing
+
 @Composable
 private fun AboutOverlay(onDismiss: () -> Unit) {
-    BackHandler(onBack = onDismiss)
+    CommitOnlyBack(onDismiss)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1325,7 +1501,6 @@ private fun BudsLevelScreen(
             interacting = false
         }
     }
-    BackHandler(onBack = onDismiss)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1413,6 +1588,262 @@ private fun BudsLevelScreen(
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
+    }
+}
+private val EqSliderHeight = 73.dp
+private val EqSliderTrackInset = 6.dp
+private val EqSliderThumbSize = 12.dp
+
+private fun formatEqGain(value: Int): String {
+    val gain = ConfirmedCustomEqLayout.clamp(value)
+    return if (gain > 0) "+$gain" else gain.toString()
+}
+
+private fun eqBandTitle(index: Int): String {
+    val label = ConfirmedCustomEqLayout.labels.getOrElse(index) { "63" }
+    return if (label.endsWith("k")) "${label.dropLast(1)} kHz" else "$label Hz"
+}
+
+@Composable
+private fun BudsCustomEqScreen(
+    bands: List<Int>,
+    onBandsChange: (List<Int>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val layout = ConfirmedCustomEqLayout
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val normalizedBands = remember(bands) { layout.normalize(bands) }
+    var currentBands by remember { mutableStateOf(normalizedBands) }
+    LaunchedEffect(normalizedBands) {
+        if (normalizedBands != currentBands) currentBands = normalizedBands
+    }
+    var selectedBand by rememberSaveable { mutableStateOf(4) }
+    var interacting by remember { mutableStateOf(false) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    val standardStepper = remember(density) {
+        RotaryStepAccumulator(
+            stepSize = with(density) { RotaryTravelPerStep.toPx() },
+            jitterClamp = with(density) { RotaryJitterClamp.toPx() },
+        )
+    }
+    val genericStepper = remember {
+        RotaryStepAccumulator(GenericRotaryTravelPerStep, GenericRotaryJitterClamp)
+    }
+    val focusRequester = remember { FocusRequester() }
+    val changeBands = rememberUpdatedState(onBandsChange)
+
+    fun applyBandGain(index: Int, gain: Int) {
+        val next = currentBands.toMutableList().also { it[index] = layout.clamp(gain) }
+        if (next == currentBands) return
+        currentBands = next
+        changeBands.value(next)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun applyRotaryStep(steps: Int) {
+        if (steps == 0) return
+        val delta = if (steps > 0) 1 else -1
+        applyBandGain(selectedBand, currentBands[selectedBand] + delta)
+    }
+
+    DisposableEffect(Unit) {
+        RotaryLevelInput.register { delta ->
+            applyRotaryStep(genericStepper.add(delta))
+            interactionTick++
+            true
+        }
+        onDispose {
+            RotaryLevelInput.register(null)
+            genericStepper.reset()
+        }
+    }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(interactionTick) {
+        if (interactionTick > 0) {
+            interacting = true
+            delay(900)
+            interacting = false
+        }
+    }
+    BudsScreenScaffold {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .onRotaryScrollEvent { event ->
+                    applyRotaryStep(standardStepper.add(event.verticalScrollPixels))
+                    interactionTick++
+                    true
+                }
+                .focusRequester(focusRequester)
+                .focusable()
+                .padding(start = 19.dp, end = 19.dp, top = 46.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                fontFamily = OneUiSansFontFamily,
+                text = "Custom EQ",
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+                color = OneBudsColors.TextPrimary,
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                fontFamily = OneUiSansFontFamily,
+                text = "${eqBandTitle(selectedBand)}  ${formatEqGain(currentBands[selectedBand])} dB",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = OneBudsColors.TextSecondary,
+            )
+            Spacer(Modifier.height(5.dp))
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 195.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(OneBudsColors.SurfaceCard)
+                    .padding(start = 5.dp, end = 5.dp, top = 7.dp, bottom = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(EqSliderHeight),
+                ) {
+                    for (index in 0 until layout.bandCount) {
+                        CustomEqBandSlider(
+                            gain = currentBands[index],
+                            selected = index == selectedBand,
+                            onSelect = { selectedBand = index },
+                            onGainChange = { gain -> applyBandGain(index, gain) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(1.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    for (index in 0 until layout.bandCount) {
+                        Text(
+                            fontFamily = OneUiSansFontFamily,
+                            text = layout.labels[index],
+                            modifier = Modifier.weight(1f),
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            color = if (index == selectedBand) {
+                                OneBudsColors.TextPrimary
+                            } else {
+                                OneBudsColors.TextSecondary
+                            },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        if (watchInputKind() == WatchInputKind.CROWN) {
+            CrownIndicator(
+                active = interacting,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+@Composable
+private fun CustomEqBandSlider(
+    gain: Int,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onGainChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val layout = ConfirmedCustomEqLayout
+    val density = LocalDensity.current
+    val currentGain = rememberUpdatedState(gain)
+    val currentOnSelect = rememberUpdatedState(onSelect)
+    val currentOnGainChange = rememberUpdatedState(onGainChange)
+    val thumbY = EqSliderTrackInset + (EqSliderHeight - EqSliderTrackInset * 2f) *
+        fractionForGain(layout, gain)
+    val centerY = EqSliderHeight / 2f
+    val fillTop = if (thumbY < centerY) thumbY else centerY
+    val fillHeight = if (thumbY >= centerY) thumbY - centerY else centerY - thumbY
+    Box(
+        modifier = modifier.pointerInput(Unit) {
+            val inset = with(density) { EqSliderTrackInset.toPx() }
+            val heightPx = size.height.toFloat()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                currentOnSelect.value()
+                var last = gainForHeight(layout, down.position.y - inset, heightPx - inset * 2f)
+                if (last != currentGain.value) currentOnGainChange.value(last)
+                down.consume()
+                do {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    if (!change.pressed) break
+                    val next = gainForHeight(
+                        layout,
+                        change.position.y - inset,
+                        heightPx - inset * 2f,
+                    )
+                    if (next != last) {
+                        last = next
+                        currentOnGainChange.value(next)
+                    }
+                    change.consume()
+                } while (event.changes.any { it.pressed })
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = EqSliderTrackInset)
+                .width(4.dp)
+                .height(EqSliderHeight - EqSliderTrackInset * 2f)
+                .clip(CircleShape)
+                .background(OneBudsColors.RingTrack),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = centerY - 0.5.dp)
+                .width(10.dp)
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.35f)),
+        )
+        if (fillHeight > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = fillTop)
+                    .width(4.dp)
+                    .height(fillHeight)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) {
+                            OneBudsColors.PrimaryBlue
+                        } else {
+                            Color.White.copy(alpha = 0.45f)
+                        },
+                    ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = thumbY - EqSliderThumbSize / 2f)
+                .size(EqSliderThumbSize)
+                .clip(CircleShape)
+                .background(
+                    if (selected) {
+                        OneBudsColors.PrimaryBlue
+                    } else {
+                        Color.White.copy(alpha = 0.75f)
+                    },
+                ),
+        )
     }
 }
 private val LevelArcCenterY = 116.25.dp

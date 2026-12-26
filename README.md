@@ -1,20 +1,56 @@
 # OneBuds
 
-Control your Galaxy Buds from your watch — even while they are connected to your phone.
+**A Galaxy Buds manager for non-Samsung Wear OS watches.**
 
-OneBuds is a companion for Samsung Galaxy Buds on Android and Wear OS. The problem it
-exists for is simple: the buds accept exactly **one** manager connection at a time. Whatever
-device holds that link is the only one that can see battery, change noise control or touch
-the equalizer. A watch that opens its own connection while the phone holds the buds either
-fails or knocks the phone off.
+Samsung's Galaxy Wearable only runs on Galaxy watches and Galaxy phones. If you wear a
+Pixel Watch, Xiaomi Watch, or any other Wear OS device, there is no official way to see
+your Galaxy Buds' battery, switch noise modes, or tune the sound from your wrist. OneBuds
+is that missing manager.
 
-OneBuds is built around that constraint instead of working around it. The phone holds the
-buds and relays them to the watch, so both surfaces can drive the same pair. When the phone
-is out of reach, the watch takes the link for itself.
+It runs on the watch — with a companion Android phone when one is paired — and its UI is
+modeled on Samsung's own Galaxy Wearable / One UI Watch so the controls look and behave the
+way the buds' settings are meant to be presented.
 
-> Early development. Nothing here is released yet.
+> Early development. Not released yet.
+
+## Supported earbuds
+
+**Compatible and tested:**
+
+- Galaxy Buds FE
+- Galaxy Buds3 FE
+
+**Untested** — expected to work per the upstream protocol project, but not guaranteed and
+not supported:
+
+- Galaxy Buds 4 Pro
+- Galaxy Buds 4
+- Galaxy Buds 3 Pro
+- Galaxy Buds 3
+- Galaxy Buds 2 Pro
+- Galaxy Buds 2
+
+Untested models may work partially or not at all. Please do not expect support when using
+them.
+
+## What you can do from your watch
+
+- See battery level for the left bud, right bud, and charging case
+- Switch between noise cancelling, ambient sound, and off
+- Adjust ANC and ambient level (on models that expose it)
+- Pick an equalizer preset, and edit a custom equalizer on supported models
+- Toggle conversation detection and ambient sound during calls (where supported)
+
+The watch can run standalone, and can also take the buds link through a paired phone when
+one is present.
 
 ## How it works
+
+The buds accept exactly **one** manager connection at a time. Whatever device holds that
+link is the only one that can see battery, change noise control or touch the equalizer.
+OneBuds is built around that constraint: the phone holds the buds and relays them to the
+watch when both are around, and the watch takes the link for itself when the phone is out
+of reach.
 
 ```
         Galaxy Buds
@@ -73,11 +109,11 @@ never received a newer Wear OS.
 ## Credit
 
 OneBuds is inspired by **[BudBuddy](https://github.com/BenEgeDeniz/BudBuddy)** by Ben Ege
-Deniz, an open-source Galaxy Buds manager for Android. BudBuddy showed that these buds could
-be managed by an independent app at all, and its phone-side feature set is the reference for
-what a complete buds app looks like. OneBuds starts from a different premise — that the
-phone and the watch should share one pair of buds rather than compete for it — and is
-implemented independently.
+Deniz, an open-source Galaxy Buds manager for Android, and thanks to it for showing that
+these buds could be managed by an independent app at all. Its phone-side feature set is the
+reference for what a complete buds app looks like. OneBuds starts from a different premise —
+that the phone and the watch should share one pair of buds rather than compete for it — and
+is implemented independently.
 
 Wire-protocol facts are also drawn from the documented work of
 **[GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient)** by Tim Schneeberger and

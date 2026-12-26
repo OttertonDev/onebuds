@@ -125,6 +125,8 @@ data class ConnectionModel(
     val noiseControl: NoiseControlStatus = NoiseControlStatus.Idle,
     /** Locally selected preset; EQ is write-only and not reported back. */
     val eqPreset: EqPreset? = null,
+    /** Persisted custom EQ gains in the confirmed 9-band order. */
+    val customEqBands: List<Int> = ConfirmedCustomEqLayout.flat(),
     /**
      * Debug preview: when set, the screen is forced to this state regardless of
      * the real model. Used by the hidden clock-screen cycler; null in normal use.

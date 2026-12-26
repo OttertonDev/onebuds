@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 val previewStatus = model.debugStatus.takeIf { model.debugPreview != null }
                 val isPickerOpen = screenState is ConnectionState.ChangeDevice ||
                     screenState is ConnectionState.ChangeDeviceConnecting
+                val subscreenOpen = screenState is ConnectionState.Connected && !isPickerOpen
 
                 BackHandler(enabled = isPickerOpen) {
                     viewModel.closeDevicePicker()
@@ -166,7 +167,7 @@ class MainActivity : ComponentActivity() {
                         onDismissed = viewModel::closeDevicePicker,
                         backgroundKey = model.activeDevice?.address ?: "saved",
                         contentKey = if (isPickerOpen) "picker" else "main",
-                        userSwipeEnabled = isPickerOpen,
+                        userSwipeEnabled = isPickerOpen && !subscreenOpen,
                     ) { isBackground ->
                         val renderedState = if (isBackground && isPickerOpen) {
                             model.copy(pickerOpen = false).toScreenState()
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
                                 state = renderedState,
                                 status = previewStatus ?: model.status,
                                 eqPreset = model.eqPreset,
+                                customEqBands = model.customEqBands,
                                 onConnect = attemptConnect,
                                 onOpenBluetoothSettings = openSettings,
                                 onChangeDevice = viewModel::openDevicePicker,
@@ -185,6 +187,7 @@ class MainActivity : ComponentActivity() {
                                 onSetNoiseMode = viewModel::setNoiseMode,
                                 onSetConversationDetection = viewModel::setConversationDetection,
                                 onSetEqPreset = viewModel::setEqPreset,
+                                onSetCustomEqBands = viewModel::setCustomEqBands,
                                 onSetAncLevel = viewModel::setAncLevel,
                                 onSetAmbientVolume = viewModel::setAmbientVolume,
                                 onSetOneEarbudNoiseControl = viewModel::setOneEarbudNoiseControl,
@@ -249,6 +252,7 @@ private fun ConnectionRoot(
     state: ConnectionState,
     status: BudsStatus?,
     eqPreset: EqPreset?,
+    customEqBands: List<Int>,
     onConnect: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onChangeDevice: () -> Unit,
@@ -256,6 +260,7 @@ private fun ConnectionRoot(
     onSetNoiseMode: (NoiseMode) -> Unit,
     onSetConversationDetection: (Boolean) -> Unit,
     onSetEqPreset: (EqPreset) -> Unit,
+    onSetCustomEqBands: (List<Int>) -> Unit,
     onSetAncLevel: (Int) -> Unit,
     onSetAmbientVolume: (Int) -> Unit,
     onSetOneEarbudNoiseControl: (Boolean) -> Unit,
@@ -318,9 +323,11 @@ private fun ConnectionRoot(
                 device = state.device,
                 status = status,
                 eqPreset = eqPreset,
+                customEqBands = customEqBands,
                 onSetNoiseMode = onSetNoiseMode,
                 onSetConversationDetection = onSetConversationDetection,
                 onSetEqPreset = onSetEqPreset,
+                onSetCustomEqBands = onSetCustomEqBands,
                 onSetAncLevel = onSetAncLevel,
                 onSetAmbientVolume = onSetAmbientVolume,
                 onSetOneEarbudNoiseControl = onSetOneEarbudNoiseControl,
