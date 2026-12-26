@@ -11,7 +11,9 @@ It runs on the watch — with a companion Android phone when one is paired — a
 modeled on Samsung's own Galaxy Wearable / One UI Watch so the controls look and behave the
 way the buds' settings are meant to be presented.
 
-> Early development. Not released yet.
+> **Warning:** This app is extremely unstable. Expect crashes and broken features.
+>
+> Early development. Not released yet. The real app icon will be added later.
 
 ## Supported earbuds
 
